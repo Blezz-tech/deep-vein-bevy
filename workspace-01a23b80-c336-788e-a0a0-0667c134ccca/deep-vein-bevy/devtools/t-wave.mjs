@@ -1,0 +1,15 @@
+import { chromium } from 'playwright';
+const browser = await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--use-gl=angle']});
+const page = await browser.newPage({viewport:{width:1600,height:900},deviceScaleFactor:1});
+page.on('pageerror',e=>console.log('PAGEERROR',e.message));
+await page.goto('http://127.0.0.1:8080/?render=0.5',{waitUntil:'networkidle',timeout:120000});
+await page.waitForTimeout(5000);
+await page.mouse.click(1600*0.489, 900*0.676);
+await page.waitForTimeout(700);
+await page.keyboard.press('Digit3');
+await page.keyboard.press('F1'); await page.waitForTimeout(1500);
+await page.screenshot({path:'w0-help.png'});
+await page.keyboard.press('F1');
+await page.waitForTimeout(75000);
+await page.screenshot({path:'w1-wave.png'});
+await browser.close();

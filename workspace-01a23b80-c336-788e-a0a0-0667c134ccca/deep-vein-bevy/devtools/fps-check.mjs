@@ -1,0 +1,10 @@
+import { chromium } from 'playwright';
+const browser = await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--use-gl=angle']});
+const page = await browser.newPage({viewport:{width:1600,height:900},deviceScaleFactor:1});
+const errs=[]; page.on('console',m=>{if(m.type()==='error')errs.push(m.text())}); page.on('pageerror',e=>errs.push(e.message));
+await page.goto('http://127.0.0.1:8080/',{waitUntil:'networkidle',timeout:120000});
+await page.waitForTimeout(5000);
+const fps = await page.evaluate(()=>new Promise(resolve=>{let n=0; const t=performance.now(); function f(){n++; if(performance.now()-t<3000) requestAnimationFrame(f); else resolve(n/3);} requestAnimationFrame(f);}));
+console.log('FPS',fps,'errors',errs.join('\n').slice(0,1000));
+await page.screenshot({path:'present-test.png'});
+await browser.close();
