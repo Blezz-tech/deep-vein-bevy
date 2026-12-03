@@ -18,8 +18,8 @@
   };
 
   # Rust stable (как раньше rust-overlay stable.latest) + цель под WASM-ядро.
-  # rust-src в компонентах — чтобы RUST_SRC_PATH указывал на исходники
-  # именно этого тулчейна, а не nixpkgs.
+  # Компоненты — строго из upstream-примера rust-wasm-cross: лишний rust-src
+  # ронял оценку окружения (его нет в complete-профиле манифеста rustup).
   languages.rust = {
     enable = true;
     channel = "stable";
@@ -31,7 +31,6 @@
       "rustfmt"
       "rust-analyzer"
       "rust-std"
-      "rust-src"
     ];
   };
 
@@ -39,6 +38,9 @@
   # при входе в shell, если изменился package-lock.json.
   languages.javascript = {
     enable = true;
+    # pkgs.nodejs вместо дефолтного nodejs-slim: полный nodejs точно есть
+    # в nixos-26.11 (им пользовался старый devShell), а slim не подтверждён.
+    package = pkgs.nodejs;
     directory = "./web";
     npm.enable = true;
     npm.install.enable = true;
