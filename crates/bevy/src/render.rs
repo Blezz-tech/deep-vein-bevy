@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::f32::consts::PI;
 
 // ── палитра (hex из render.ts → float) ───────────────────────────────────────
-const BCOL: [[f32; 3]; 23] = [
+pub(crate) const BCOL: [[f32; 3]; 23] = [
     [0.220, 0.741, 0.973], [0.961, 0.620, 0.043], [0.984, 0.573, 0.235], [0.133, 0.827, 0.933],
     [0.796, 0.835, 0.882], [0.973, 0.443, 0.443], [0.290, 0.871, 0.502], [0.753, 0.518, 0.988],
     [0.918, 0.702, 0.031], [0.976, 0.451, 0.086], [0.655, 0.545, 0.980], [0.580, 0.639, 0.722],
@@ -1009,7 +1009,7 @@ pub fn mesh_system(
         let (px, py, pang) = *e;
         seen.push(id);
         let m = lit(px, py);
-        unit_glyph(&mut q, u(uu, 1), u(uu, 2), px, py, pang, t, id as u64, f(uu, 6), f(uu, 7), f(uu, 8), f(uu, 9), u(uu, 10), f(uu, 12), f(uu, 13), m, id == mode.sel_unit);
+        unit_glyph(&mut q, u(uu, 1), u(uu, 2), px, py, pang, t, id as u64, f(uu, 6), f(uu, 7), f(uu, 8), f(uu, 9), u(uu, 10), f(uu, 12), f(uu, 13), m, mode.sel_units.contains(&id));
     }
     upos.m.retain(|id, _| seen.contains(id));
     // ── трассеры, частицы, кольца ──
@@ -1030,15 +1030,28 @@ pub fn mesh_system(
         q.ring(r.x, r.y, r.r * (1.0 - k), 3.0 * k + 1.0, with_a(r.col, k));
     }
     // ── оверлеи: источник логистики ──
-    if mode.kind == 2 && mode.sel_bld != 0 {
-        if let Some(b) = arr(s, "blds").iter().find(|b| u(b, 0) == mode.sel_bld as u64) {
-            let bk = u(b, 1) as usize;
-            if bk < B_COUNT {
-                let ss = BDEFS[bk].size as f32 * T;
-                let (bx, by) = (f(b, 3) * T, f(b, 4) * T);
-                q.frame(bx - 3.0, by - 3.0, ss + 6.0, ss + 6.0, 2.0, with_a(SKY, 1.0));
-                q.dash_line(bx + ss / 2.0, by + ss / 2.0, mode.mouse.0, mode.mouse.1, 2.0, with_a(SKY, 0.8), 5.0, 5.0);
+    if mode.kind == 2 && (!mode.logi_src.is_empty() || mode.sel_bld != 0) {
+        let mut srcs = mode.logi_src.clone();
+        if mode.sel_bld != 0 && !srcs.contains(&mode.sel_bld) { srcs.push(mode.sel_bld); }
+        for src in srcs {
+            if let Some(b) = arr(s, "blds").iter().find(|b| u(b, 0) == src as u64) {
+                let bk = u(b, 1) as usize;
+                if bk < B_COUNT {
+                    let ss = BDEFS[bk].size as f32 * T;
+                    let (bx, by) = (f(b, 3) * T, f(b, 4) * T);
+                    q.frame(bx - 3.0, by - 3.0, ss + 6.0, ss + 6.0, 2.0, with_a(SKY, 1.0));
+                    q.dash_line(bx + ss / 2.0, by + ss / 2.0, mode.mouse.0, mode.mouse.1, 2.0, with_a(SKY, 0.8), 5.0, 5.0);
+                }
             }
+        }
+    }
+    // ── оверлеи: гост развёртывания схемы ──
+    if mode.placing_schem >= 0 {
+        if let Some(sc) = s["schems"].as_array().and_then(|a| a.get(mode.placing_schem as usize)) {
+            let (w, h) = (sc["w"].as_f64().unwrap_or(1.0) as f32 * T, sc["h"].as_f64().unwrap_or(1.0) as f32 * T);
+            let (gx, gy) = ((mode.mouse.0 / T).floor() * T - w * 0.5, (mode.mouse.1 / T).floor() * T - h * 0.5);
+            q.rect(gx, gy, w, h, with_a(SKY, 0.18));
+            q.frame(gx, gy, w, h, 2.0, with_a(SKY, 1.0));
         }
     }
     // ── оверлеи: гост постройки и предпросмотр пролётов ЛЭП ──
@@ -1090,7 +1103,7 @@ pub fn mesh_system(
         let (ay, by) = (y0.min(mode.mouse.1), y0.max(mode.mouse.1));
         let rc = match mode.kind {
             1 => ORANGE,
-            2 => SKY,
+            2 | 4 => SKY,
             _ => GREEN,
         };
         q.rect(ax, ay, bx - ax, by - ay, with_a(rc, 0.14));
