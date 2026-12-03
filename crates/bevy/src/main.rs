@@ -1,27 +1,21 @@
 //! Deep Vein Logistics — нативная версия на Bevy (Rust + wgpu/Vulkan).
 //! ECS-системы оборачивают детерминированное ядро `deep-vein-sim`: ввод → команды, тик симуляции,
-//! рендер мира одним мешем (GPU instancing-подобная отрисовка квадов), карта света — текстурой.
+//! рендер мира (`render.rs`: карта текстурой, мир одним мешем, миникарта, эффекты) и HUD.
+mod render;
+
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
-use bevy::mesh::{Indices, Mesh, Mesh2d, PrimitiveTopology};
+use bevy::mesh::{Mesh, Mesh2d, PrimitiveTopology};
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::input::mouse::{MouseMotion, MouseWheel};
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
 use deep_vein_sim::defs::*;
 use deep_vein_sim::sim::Sim;
+use render::{Fx, Upos};
 use serde_json::{json, Value};
 
 const T: f32 = 32.0;
-const SIZE: [f32; 11] = [3.0, 1.0, 2.0, 2.0, 2.0, 2.0, 3.0, 2.0, 2.0, 2.0, 3.0];
-const BCOL: [[f32; 3]; 11] = [
-    [0.22, 0.74, 0.97], [0.96, 0.62, 0.04], [0.98, 0.57, 0.24], [0.13, 0.83, 0.93], [0.80, 0.84, 0.88],
-    [0.97, 0.44, 0.44], [0.29, 0.87, 0.50], [0.75, 0.52, 0.99], [0.92, 0.70, 0.03], [0.98, 0.45, 0.09], [0.65, 0.55, 0.98],
-];
-const ITEM_COL: [[f32; 3]; 13] = [
-    [0.71, 0.33, 0.04], [0.12, 0.14, 0.18], [0.92, 0.35, 0.05], [0.40, 0.91, 0.97], [0.89, 0.91, 0.94], [0.95, 0.96, 0.97],
-    [0.98, 0.57, 0.24], [0.58, 0.64, 0.72], [0.20, 0.83, 0.60], [0.94, 0.27, 0.27], [0.98, 0.80, 0.08], [0.64, 0.90, 0.21], [0.96, 0.45, 0.71],
-];
 
 // Шрифт HUD с кириллицей, вшит в бинарник: дефолтный шрифт Bevy 0.20 её не
 // имеет (вместо букв были □). Fira Sans Regular, OFL 1.1, mozilla/Fira.
@@ -32,31 +26,14 @@ struct SimRes(Sim);
 #[derive(Resource)]
 struct View2 { x: f32, y: f32, zoom: f32 } // мир в пикселях, y вниз (как в симуляции)
 #[derive(Resource)]
-struct Mode { kind: u8, build: i32, sel_bld: u32, sel_unit: u32, drag: Option<(f32, f32)>, paused: bool, mouse: (f32, f32), over: bool }
+struct Mode {
+    kind: u8, build: i32, sel_bld: u32, sel_unit: u32, drag: Option<(f32, f32)>, paused: bool, mouse: (f32, f32), over: bool,
+    dir: u8, err: String, err_t: f32, // dir — поворот госта (R), err — последняя ошибка команд
+}
 #[derive(Resource)]
 struct Snap { s: Value, bytes: Vec<u8>, t: f32, acc: f32, ui: f32 }
 #[derive(Resource)]
-struct Handles { world: Handle<Mesh>, map: Handle<Image>, hud: Entity }
-
-#[derive(Default)]
-struct Quads { pos: Vec<[f32; 3]>, col: Vec<[f32; 4]>, idx: Vec<u32> }
-impl Quads {
-    fn quad(&mut self, p: [[f32; 2]; 4], c: [f32; 4]) {
-        let b = self.pos.len() as u32;
-        for q in p { self.pos.push([q[0], -q[1], 0.0]); self.col.push(c); }
-        self.idx.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
-    }
-    fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, c: [f32; 4]) {
-        self.quad([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], c);
-    }
-    fn frame(&mut self, x: f32, y: f32, w: f32, h: f32, t: f32, c: [f32; 4]) {
-        self.rect(x, y, w, t, c); self.rect(x, y + h - t, w, t, c); self.rect(x, y, t, h, c); self.rect(x + w - t, y, t, h, c);
-    }
-    fn line(&mut self, ax: f32, ay: f32, bx: f32, by: f32, w: f32, c: [f32; 4]) {
-        let d = (bx - ax).hypot(by - ay).max(0.001); let (nx, ny) = (-(by - ay) / d * w * 0.5, (bx - ax) / d * w * 0.5);
-        self.quad([[ax - nx, ay - ny], [bx - nx, by - ny], [bx + nx, by + ny], [ax + nx, ay + ny]], c);
-    }
-}
+struct Handles { world: Handle<Mesh>, map: Handle<Image>, mini: Handle<Image>, hud: Entity }
 
 fn main() {
     // Камера стартует с Ядром игрока в центре (окно 1600x900, zoom 1),
@@ -70,10 +47,12 @@ fn main() {
         }))
         .insert_resource(SimRes(sim))
         .insert_resource(View2 { x: ccx * T - 800.0, y: ccy * T - 450.0, zoom: 1.0 })
-        .insert_resource(Mode { kind: 0, build: -1, sel_bld: 0, sel_unit: 0, drag: None, paused: false, mouse: (0.0, 0.0), over: false })
+        .insert_resource(Mode { kind: 0, build: -1, sel_bld: 0, sel_unit: 0, drag: None, paused: false, mouse: (0.0, 0.0), over: false, dir: 0, err: String::new(), err_t: 0.0 })
         .insert_resource(Snap { s: Value::Null, bytes: Vec::new(), t: 0.0, acc: 0.0, ui: 0.0 })
+        .insert_resource(Fx::default())
+        .insert_resource(Upos::default())
         .add_systems(Startup, setup)
-        .add_systems(Update, (input_system, sim_system, map_system, mesh_system, hud_system))
+        .add_systems(Update, (input_system, sim_system, render::map_system, render::mesh_system, hud_system))
         .run();
 }
 
@@ -91,19 +70,17 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
     ));
     let world = meshes.add(Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default()));
     commands.spawn((Mesh2d(world.clone()), MeshMaterial2d(materials.add(ColorMaterial::from_color(Color::WHITE))), Transform::default(), NoFrustumCulling));
+    let mini = images.add(Image::new(
+        Extent3d { width: MAP_W as u32, height: MAP_H as u32, depth_or_array_layers: 1 },
+        TextureDimension::D2, vec![0u8; n * 4], TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default(),
+    ));
+    commands.spawn((ImageNode::new(mini.clone()), Node { position_type: PositionType::Absolute, right: Val::Px(12.0), bottom: Val::Px(12.0), width: Val::Px(180.0), height: Val::Px(180.0), ..default() }));
     let hud_font = fonts.add(bevy::text::Font::from_bytes(HUD_FONT.to_vec()));
     let hud = commands.spawn((
         Text::new(""), TextFont { font: bevy::text::FontSource::Handle(hud_font), font_size: bevy::text::FontSize::Px(15.0), ..default() }, TextColor(Color::srgb(0.95, 0.9, 0.8)),
         Node { position_type: PositionType::Absolute, top: Val::Px(8.0), left: Val::Px(10.0), ..default() },
     )).id();
-    commands.insert_resource(Handles { world, map, hud });
-}
-
-fn light_at(bytes: &[u8], x: f32, y: f32) -> f32 {
-    let (tx, ty) = (x.floor() as i32, y.floor() as i32);
-    if tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H { return 0.0; }
-    let n = (MAP_W * MAP_H) as usize;
-    bytes[3 * n + ty as usize * MAP_W as usize + tx as usize] as f32 / 255.0
+    commands.insert_resource(Handles { world, map, mini, hud });
 }
 
 fn sim_system(time: Res<Time>, mut sim: ResMut<SimRes>, mut snap: ResMut<Snap>, mut mode: ResMut<Mode>) {
@@ -122,106 +99,15 @@ fn sim_system(time: Res<Time>, mut sim: ResMut<SimRes>, mut snap: ResMut<Snap>, 
     }
 }
 
-/// Карта: текстура «тайл на пиксель» с породой, рудой и светом (тени считает ядро).
-fn map_system(snap: Res<Snap>, h: Res<Handles>, mut images: ResMut<Assets<Image>>) {
-    if !snap.t.is_finite() || snap.bytes.is_empty() || snap.t > 0.0 { return; }
-    let Some(mut img) = images.get_mut(&h.map) else { return };
-    let n = (MAP_W * MAP_H) as usize; let b = &snap.bytes;
-    // Bevy 0.20: у Image.data тип Option<Vec<u8>> (картинка может жить только на GPU).
-    let data = img.data.as_mut().expect("map texture must have CPU-side pixels");
-    for i in 0..n {
-        let ex = b[2 * n + i] != 0; let l = b[3 * n + i] as f32 / 255.0; let vis = l.max(if ex { 0.05 } else { 0.0 });
-        let r = b[i]; let o = b[n + i]; let hsh = ((i * 2654435761) >> 8) % 12;
-        let mut c = if !ex { [0.0, 0.0, 0.0] } else if r == FLOOR { [0.25 + hsh as f32 * 0.004, 0.21 + hsh as f32 * 0.003, 0.17] }
-            else if r == SHALE { [0.24, 0.21, 0.19] } else if r == GRANITE { [0.29, 0.30, 0.35] } else { [0.10, 0.08, 0.13] };
-        if ex && o == ORE_LAVA { c = [1.0, 0.45, 0.1]; }
-        else if ex && o > 0 {
-            let oc = match o { ORE_IRON => [0.85, 0.45, 0.05], ORE_COAL => [0.05, 0.06, 0.08], ORE_COPPER => [0.95, 0.45, 0.1], ORE_CRYSTAL => [0.4, 0.9, 1.0], _ => [0.9, 0.92, 0.95] };
-            if (i % 5) < 2 { c = oc; }
-        }
-        for k in 0..3 { data[i * 4 + k] = (c[k] * vis * 255.0) as u8; }
-        data[i * 4 + 3] = 255;
-    }
-}
-
-fn mesh_system(snap: Res<Snap>, h: Res<Handles>, _view: Res<View2>, mode: Res<Mode>, mut meshes: ResMut<Assets<Mesh>>) {
-    if snap.s.is_null() { return; }
-    let mut q = Quads::default();
-    let lit = |x: f32, y: f32| -> f32 { let l = light_at(&snap.bytes, x / T, y / T); l.max(0.12) };
-    let dim = |c: [f32; 3], l: f32| [c[0] * l, c[1] * l, c[2] * l, 1.0];
-    let s = &snap.s;
-    if let Some(arr) = s["dig"].as_array() {
-        for d in arr { let i = d.as_u64().unwrap_or(0) as i32; let (x, y) = ((i % MAP_W) as f32 * T, (i / MAP_W) as f32 * T); q.frame(x + 3.0, y + 3.0, T - 6.0, T - 6.0, 2.0, [1.0, 0.55, 0.2, 0.9]); }
-    }
-    for l in s["lines"].as_array().unwrap_or(&vec![]) {
-        let pts = l[5].as_array().unwrap(); let team = l[1].as_u64().unwrap_or(0);
-        for k in (2..pts.len()).step_by(2) {
-            let (ax, ay) = (pts[k - 2].as_f64().unwrap_or(0.0) as f32 * T, pts[k - 1].as_f64().unwrap_or(0.0) as f32 * T);
-            let (bx, by) = (pts[k].as_f64().unwrap_or(0.0) as f32 * T, pts[k + 1].as_f64().unwrap_or(0.0) as f32 * T);
-            let m = lit((ax + bx) * 0.5, (ay + by) * 0.5);
-            q.line(ax, ay, bx, by, 8.0, dim(if team == 1 { [0.6, 0.15, 0.13] } else { [0.35, 0.3, 0.25] }, m));
-            q.line(ax, ay, bx, by, 2.0, dim([0.96, 0.62, 0.04], m));
-        }
-        // ресурсы на линии
-        let total = l[4].as_f64().unwrap_or(1.0) as f32;
-        for it in l[6].as_array().unwrap_or(&vec![]) {
-            let mut d = it[1].as_f64().unwrap_or(0.0) as f32; let mut pos = (pts[0].as_f64().unwrap_or(0.0) as f32 * T, pts[1].as_f64().unwrap_or(0.0) as f32 * T);
-            for k in (2..pts.len()).step_by(2) {
-                let (ax, ay) = (pts[k - 2].as_f64().unwrap_or(0.0) as f32 * T, pts[k - 1].as_f64().unwrap_or(0.0) as f32 * T);
-                let (bx, by) = (pts[k].as_f64().unwrap_or(0.0) as f32 * T, pts[k + 1].as_f64().unwrap_or(0.0) as f32 * T);
-                let sl = (bx - ax).hypot(by - ay);
-                if d <= sl { let t = d / sl.max(0.001); pos = (ax + (bx - ax) * t, ay + (by - ay) * t); break; }
-                d -= sl;
-            }
-            let _ = total; let ic = ITEM_COL[(it[0].as_u64().unwrap_or(0) as usize) % 13]; let m = lit(pos.0, pos.1);
-            q.rect(pos.0 - 4.0, pos.1 - 3.5, 8.0, 7.0, dim(ic, m));
-        }
-    }
-    for c in s["cables"].as_array().unwrap_or(&vec![]) {
-        let (ax, ay, bx, by) = (c[0].as_f64().unwrap_or(0.0) as f32 * T, c[1].as_f64().unwrap_or(0.0) as f32 * T, c[2].as_f64().unwrap_or(0.0) as f32 * T, c[3].as_f64().unwrap_or(0.0) as f32 * T);
-        let hot = c[7].as_f64().unwrap_or(0.0); let siph = c[8].as_u64().unwrap_or(0) == 1; let m = lit((ax + bx) * 0.5, (ay + by) * 0.5);
-        let col = if siph { [1.0, 0.2, 0.2] } else if hot > 0.5 { [1.0, 0.45, 0.1] } else { [0.6, 0.68, 0.78] };
-        q.line(ax, ay, bx, by, if c[6].as_u64().unwrap_or(1) == 0 { 3.0 } else { 1.5 }, dim(col, m.max(0.3)));
-    }
-    for b in s["blds"].as_array().unwrap_or(&vec![]) {
-        let kind = b[1].as_u64().unwrap_or(0) as usize; let team = b[2].as_u64().unwrap_or(0);
-        let sz = if kind < SIZE.len() { SIZE[kind] } else if kind == 19 || kind == 20 || kind == 17 { 2.0 } else { 1.0 };
-        let (x, y) = (b[3].as_f64().unwrap_or(0.0) as f32 * T, b[4].as_f64().unwrap_or(0.0) as f32 * T); let w = sz * T; let m = lit(x + w * 0.5, y + w * 0.5);
-        let col = if kind < BCOL.len() { BCOL[kind] } else { [0.6, 0.6, 0.6] };
-        q.rect(x + 3.0, y + 5.0, w, w, [0.0, 0.0, 0.0, 0.4]);
-        q.rect(x, y, w, w, dim([0.11, 0.10, 0.09], m));
-        q.rect(x + 3.0, y + 3.0, w - 6.0, w - 6.0, dim([col[0] * 0.55, col[1] * 0.55, col[2] * 0.55], m));
-        q.rect(x + w * 0.3, y + w * 0.3, w * 0.4, w * 0.4, dim(col, m));
-        q.rect(x, y - 3.0, w, 3.0, dim(if team == 0 { [0.22, 0.74, 0.97] } else if team == 1 { [0.94, 0.27, 0.27] } else { [0.5, 0.8, 0.1] }, m.max(0.4)));
-        let hp = b[6].as_f64().unwrap_or(1.0) as f32 / b[7].as_f64().unwrap_or(1.0) as f32;
-        if hp < 1.0 { q.rect(x, y - 10.0, w, 4.0, [0.0, 0.0, 0.0, 0.7]); q.rect(x, y - 10.0, w * hp, 4.0, [0.3, 0.9, 0.4, 1.0]); }
-        if b[0].as_u64().unwrap_or(0) == mode.sel_bld as u64 { q.frame(x - 4.0, y - 4.0, w + 8.0, w + 8.0, 2.0, [0.3, 0.9, 0.4, 1.0]); }
-    }
-    for u in s["units"].as_array().unwrap_or(&vec![]) {
-        let kind = u[1].as_u64().unwrap_or(0); let team = u[2].as_u64().unwrap_or(0);
-        let (x, y, a) = (u[3].as_f64().unwrap_or(0.0) as f32 * T, u[4].as_f64().unwrap_or(0.0) as f32 * T, u[5].as_f64().unwrap_or(0.0) as f32);
-        let m = lit(x, y); let r = if kind == 2 || kind == 3 { 13.0 } else { 8.0 };
-        let col = if team == 0 { [0.45, 0.75, 0.15] } else if team == 1 { [0.85, 0.2, 0.2] } else { [0.4, 0.6, 0.15] };
-        let (c, s_) = (a.cos(), a.sin());
-        q.quad([[x - c * r + s_ * r * 0.7, y - s_ * r - c * r * 0.7], [x + c * r + s_ * r * 0.7, y + s_ * r - c * r * 0.7], [x + c * r - s_ * r * 0.7, y + s_ * r + c * r * 0.7], [x - c * r - s_ * r * 0.7, y - s_ * r + c * r * 0.7]], dim(col, m.max(0.25)));
-        q.line(x, y, x + c * (r + 8.0), y + s_ * (r + 8.0), 3.0, dim([0.05, 0.05, 0.05], m.max(0.25)));
-        if u[0].as_u64().unwrap_or(0) == mode.sel_unit as u64 { q.frame(x - 18.0, y - 18.0, 36.0, 36.0, 2.0, [0.3, 0.9, 0.4, 1.0]); }
-    }
-    if let Some((x0, y0)) = mode.drag { q.frame(x0.min(mode.mouse.0), y0.min(mode.mouse.1), (mode.mouse.0 - x0).abs(), (mode.mouse.1 - y0).abs(), 2.0, [0.3, 0.9, 0.4, 1.0]); }
-    let Some(mut mesh) = meshes.get_mut(&h.world) else { return };
-    *mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
-    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, q.pos);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, q.col);
-    mesh.insert_indices(Indices::U32(q.idx));
-}
-
 fn input_system(
     keys: Res<ButtonInput<KeyCode>>, mouse: Res<ButtonInput<MouseButton>>, mut wheel: MessageReader<MouseWheel>, mut motion: MessageReader<MouseMotion>,
     windows: Query<&Window>, time: Res<Time>, mut sim: ResMut<SimRes>, mut view: ResMut<View2>, mut mode: ResMut<Mode>, mut cam: Query<&mut Transform, With<Camera>>,
+    fx: Res<Fx>,
 ) {
     let Ok(win) = windows.single() else { return };
     let (vw, vh) = (win.width(), win.height());
     let dt = time.delta_secs();
+    if mode.err_t > 0.0 { mode.err_t -= dt; if mode.err_t <= 0.0 { mode.err.clear(); } }
     if mode.over { if keys.just_pressed(KeyCode::KeyR) { *sim = SimRes(Sim::new((time.elapsed_secs() * 1000.0) as u32 + 1, 1)); let (cx, cy) = sim.0.core_pos(TEAM_PLAYER); view.x = cx * T - vw / view.zoom * 0.5; view.y = cy * T - vh / view.zoom * 0.5; mode.over = false; } return; }
     let sp = 900.0 / view.zoom;
     if keys.pressed(KeyCode::KeyW) || keys.pressed(KeyCode::ArrowUp) { view.y -= sp * dt; }
@@ -236,7 +122,13 @@ fn input_system(
     view.x = view.x.clamp(-60.0, max_x);
     view.y = view.y.clamp(-60.0, max_y);
     if let Some(c) = win.cursor_position() { mode.mouse = (view.x + (c.x - vw * 0.5) / view.zoom, view.y + (c.y - vh * 0.5) / view.zoom); }
-    if let Ok(mut t) = cam.single_mut() { t.translation = Vec3::new(view.x, -view.y, 0.0); t.scale = Vec3::splat(view.zoom); }
+    // Тряска камеры от взрывов: детерминированное «случайное» смещение от shake (см. render::Fx).
+    if let Ok(mut t) = cam.single_mut() {
+        let sh = fx.shake * fx.shake * 14.0;
+        let et = time.elapsed_secs();
+        t.translation = Vec3::new(view.x + (et * 131.7).sin() * 0.5 * sh, -(view.y + (et * 97.3).cos() * 0.5 * sh), 0.0);
+        t.scale = Vec3::splat(view.zoom);
+    }
     let (mx, my) = mode.mouse; let (tx, ty) = ((mx / T).floor() as i32, (my / T).floor() as i32);
 
     if keys.just_pressed(KeyCode::Space) { mode.paused = !mode.paused; }
@@ -244,6 +136,7 @@ fn input_system(
     if keys.just_pressed(KeyCode::KeyB) { mode.kind = if mode.kind == 1 { 0 } else { 1 }; mode.build = -1; }
     if keys.just_pressed(KeyCode::KeyC) { mode.kind = if mode.kind == 2 { 0 } else { 2 }; mode.build = -1; }
     if keys.just_pressed(KeyCode::KeyV) { mode.kind = 3; mode.build = if sim.0.tech[1] >= 2 { 12 } else { 11 }; }
+    if keys.just_pressed(KeyCode::KeyR) { mode.dir = (mode.dir + 1) % 8; }
     if keys.just_pressed(KeyCode::Escape) { if mode.kind != 0 || mode.build >= 0 { mode.kind = 0; mode.build = -1; } else { mode.paused = !mode.paused; } }
     if keys.just_pressed(KeyCode::KeyX) && mode.sel_unit != 0 { sim.0.command(&json!({"t":"order","u":[mode.sel_unit],"k":"stop"})); }
     if keys.just_pressed(KeyCode::KeyL) && mode.sel_unit != 0 { sim.0.command(&json!({"t":"order","u":[mode.sel_unit],"k":"lights"})); }
@@ -264,9 +157,10 @@ fn input_system(
 
     if mouse.just_pressed(MouseButton::Left) {
         if mode.kind == 3 && mode.build >= 0 {
-            let sz = if (mode.build as usize) < SIZE.len() { SIZE[mode.build as usize] as i32 } else { 1 };
-            let r = sim.0.command(&json!({"t":"place","k":mode.build,"x":tx - (sz - 1) / 2,"y":ty - (sz - 1) / 2,"d":0}));
-            if !r["ok"].as_bool().unwrap_or(false) { eprintln!("{}", r["e"]); }
+            let sz = if (mode.build as usize) < B_COUNT { BDEFS[mode.build as usize].size } else { 1 };
+            let r = sim.0.command(&json!({"t":"place","k":mode.build,"x":tx - (sz - 1) / 2,"y":ty - (sz - 1) / 2,"d":mode.dir}));
+            if !r["ok"].as_bool().unwrap_or(false) { mode.err = r["e"].as_str().unwrap_or("Нельзя").to_string(); mode.err_t = 3.0; }
+            else if mode.build == 15 { mode.dir = (mode.dir + 1) % 8; }
         } else { mode.drag = Some((mx, my)); }
     }
     if mouse.just_released(MouseButton::Left) {
@@ -314,6 +208,7 @@ fn hud_system(snap: Res<Snap>, mode: Res<Mode>, h: Res<Handles>, mut texts: Quer
     );
     let m = match mode.kind { 1 => "БУРЕНИЕ: тяните ЛКМ по породе", 2 => "ЛОГИСТИКА: клик по источнику → клик по приёмнику", 3 => "СТРОЙКА: ЛКМ — поставить, ПКМ — отмена", _ => "1 бур 2 плавильня 3 генератор 4 ЛЭП 5 лампа 6 турель 7 оружейный 8 склад 9 терминал 0 цех | B C V | Z/U/I — исследования | T Y P O G — производство" };
     t.push_str(m);
+    if mode.err_t > 0.0 { t.push_str(&format!("\n{}", mode.err)); }
     if mode.paused { t.push_str("\nПАУЗА [Space]"); }
     if mode.over { t.push_str(if s["over"].as_u64().unwrap_or(0) == 1 { "\nПОБЕДА! [R] — новая игра" } else { "\nПОРАЖЕНИЕ [R] — новая игра" }); }
     if let Ok(mut text) = texts.get_mut(h.hud) { **text = t; }
