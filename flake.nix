@@ -3,7 +3,7 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
-    # Тулчейн с целью wasm32-unknown-unknown — для devShell и веб-пакета.
+    # Тулчейн с целью wasm32-unknown-unknown — для devShell и обоих пакетов.
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -23,11 +23,17 @@
         targets = [ "wasm32-unknown-unknown" ];
         extensions = [ "rust-src" "rustfmt" "clippy" ];
       };
+      # Пакеты собираются тем же rust-overlay тулчейном, что и devShell:
+      # rustc из nixpkgs может отставать от MSRV свежих зависимостей.
+      rustPlatformFor = pkgs: pkgs.makeRustPlatform {
+        cargo = toolchainFor pkgs;
+        rustc = toolchainFor pkgs;
+      };
+      nativeFor = pkgs: pkgs.callPackage ./nix/package.nix {
+        rustPlatform = rustPlatformFor pkgs;
+      };
       webFor = pkgs: pkgs.callPackage ./nix/web.nix {
-        rustPlatform = pkgs.makeRustPlatform {
-          cargo = toolchainFor pkgs;
-          rustc = toolchainFor pkgs;
-        };
+        rustPlatform = rustPlatformFor pkgs;
       };
     in
     {
@@ -43,7 +49,7 @@
       packages = forAllSystems (system:
         let pkgs = pkgsFor system; in
         {
-          deep-vein-logistics = pkgs.callPackage ./nix/package.nix { };
+          deep-vein-logistics = nativeFor pkgs;
           default = self.packages.${system}.deep-vein-logistics;
           # Браузерная версия: serve.py + dist/ (см. nix/web.nix).
           web = webFor pkgs;
@@ -52,7 +58,7 @@
       apps = forAllSystems (system:
         let
           pkgs = pkgsFor system;
-          native = pkgs.callPackage ./nix/package.nix { };
+          native = nativeFor pkgs;
         in
         {
           default = {

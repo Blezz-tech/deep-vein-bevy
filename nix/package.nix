@@ -35,6 +35,20 @@ rustPlatform.buildRustPackage {
 
   cargoLock.lockFile = ../Cargo.lock;
 
+  # Корневой Cargo.toml — виртуальный манифест workspace (пакета в нём нет),
+  # поэтому фазы buildRustPackage по умолчанию (cargo install --path .) здесь
+  # не работают: собираем бинарник клиента явно, как ./run-native.sh.
+  buildPhase = ''
+    runHook preBuild
+    cargo build --release --locked --offline -p deep-vein-bevy
+    runHook postBuild
+  '';
+  installPhase = ''
+    runHook preInstall
+    install -Dm755 target/release/deep-vein-logistics $out/bin/deep-vein-logistics
+    runHook postInstall
+  '';
+
   nativeBuildInputs = [ pkg-config makeWrapper ]
     ++ lib.optionals stdenv.hostPlatform.isLinux [ autoPatchelfHook ];
 

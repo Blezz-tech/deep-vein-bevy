@@ -9,7 +9,7 @@ fn main() {
     let core = s.core_id(TEAM_PLAYER);
     s.buildings.get_mut(&core).unwrap().inb[Item::IronIngot as usize] = 2000; // тестовый бюджет
     let mut done = [false; 8];
-    let ok = |r: Result<u32, String>| r.map_err(|e| e).map(|_| ()).map_err(|e| println!("  ! {}", e));
+    let ok = |r: Result<u32, String>| if let Err(e) = r { println!("  ! {}", e); };
     println!("start: buildings={} units={}", s.buildings.len(), s.units.len());
     // ── производственная цепочка: буры → плавильня → ядро ──
     let d1 = s.place(TEAM_PLAYER, B::Drill, 21, 110, 0, false).unwrap();
@@ -24,7 +24,9 @@ fn main() {
     s.set_research(0);
     // ── бурение: зал к северу от каверны ──
     println!("dig: {:?}", s.command(&json!({"t":"dig","x0":18,"y0":99,"x1":26,"y1":101,"on":true})));
-    let _ = s.command(&json!({"t":"order","u":[s.units.keys().copied().collect::<Vec<_>>()],"k":"dig"}));
+    // Приказ копать всем юнитам: список id плоский — вложенный массив парсер
+    // команд молча отбросил бы (элемент-массив не число, см. json.rs "order").
+    let _ = s.command(&json!({"t":"order","u":s.units.keys().copied().collect::<Vec<_>>(),"k":"dig"}));
     let mut marks = [0u64; 6];
     let mut last = 0.0f32;
     let t0 = std::time::Instant::now();
