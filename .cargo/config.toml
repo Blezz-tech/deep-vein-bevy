@@ -1,0 +1,12 @@
+# Быстрые пересборки на Linux: альтернативный линкер Mold через драйвер clang.
+# Официальная рекомендация: https://bevy.org/learn/quick-start/getting-started/setup/
+# Требует clang + mold в PATH — их дают devShell (flake.nix) и песочница
+# нативного пакета (nix/package.nix). Сборка вне `nix develop` упадёт на
+# отсутствии clang: это ожидаемо, проект собирается только через Nix.
+[target.x86_64-unknown-linux-gnu]
+linker = "clang"
+rustflags = ["-C", "link-arg=-fuse-ld=mold"]
+
+[target.aarch64-unknown-linux-gnu]
+linker = "clang"
+rustflags = ["-C", "link-arg=-fuse-ld=mold"]

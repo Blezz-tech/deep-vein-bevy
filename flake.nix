@@ -89,6 +89,10 @@
             packages = with pkgs; [
               rustToolchain
               rust-analyzer
+              # Быстрая линковка cargo (.cargo/config.toml): clang — драйвер,
+              # mold — сам линкер (рекомендация Bevy setup guide).
+              clang
+              mold
               pkg-config
               nodejs
               python3

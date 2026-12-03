@@ -42,8 +42,16 @@ nix develop     # shell со всем тулчейном
 
 ```sh
 ./run-native.sh
-# то же самое: cargo run --locked --release -p deep-vein-bevy
+# то же самое: cargo run --locked -p deep-vein-bevy --features bevy/dynamic_linking
 ```
+
+Это dev-сборка для быстрых итераций: линкер Mold (`.cargo/config.toml`,
+`clang`+`mold` из devShell), Bevy линкуется динамически, зависимости
+компилируются с оптимизациями (`[profile.dev.package."*"]`, см. официальный
+[setup guide](https://bevy.org/learn/quick-start/getting-started/setup/)).
+Первая сборка долгая (оптимизация зависимостей — один раз, дальше кэш),
+пересборки после правок — секунды. Для максимума FPS:
+`DVL_RELEASE=1 ./run-native.sh`.
 
 ### Веб-версия (то же Rust-ядро в WASM + Canvas/React)
 
