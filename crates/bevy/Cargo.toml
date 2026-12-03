@@ -15,6 +15,9 @@ bevy = { version = "0.20", default-features = false, features = [
     "bevy_winit", "bevy_render", "bevy_core_pipeline", "bevy_sprite", "bevy_sprite_render",
     "bevy_text", "bevy_ui", "bevy_ui_render",
     "bevy_asset", "bevy_window", "default_font", "tonemapping_luts", "multi_threaded",
+    # Бэкенд zstd (чистый Rust): tonemapping_luts тянет bevy_image/zstd,
+    # а Bevy 0.20 требует явно выбрать zstd_rust или zstd_c.
+    "zstd_rust",
     # Wayland-only: бэкенд winit без X11.
     "wayland",
 ] }
