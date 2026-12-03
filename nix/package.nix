@@ -23,14 +23,14 @@ rustPlatform.buildRustPackage {
   pname = "deep-vein-logistics";
   version = "0.1.0";
 
-  # Только то, что нужно cargo: веб-оболочка, артефакты и служебные файлы
+  # Только то, что нужно cargo: артефакты и служебные файлы
   # репозитория в сборку не попадают.
   src = lib.cleanSourceWith {
     src = ../.;
     filter = path: type:
       let base = baseNameOf path; in
       !(builtins.elem base [
-        "web" "shots" "target" "node_modules" "result" ".git"
+        "shots" "target" "result" ".git"
         "flake.nix" "flake.lock"
       ]);
   };

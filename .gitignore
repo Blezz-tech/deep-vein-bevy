@@ -2,10 +2,6 @@
 /debug/
 /result*
 .direnv/
-web/dist/
-web/node_modules/
-web/.vite/
-web/*.tsbuildinfo
 *.log
 /log
 /shots/

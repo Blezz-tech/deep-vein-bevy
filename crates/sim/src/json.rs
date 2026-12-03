@@ -1,4 +1,4 @@
-//! JSON-мост: снимок состояния для рендера/UI и команды игрока. Используется WASM-оболочкой и Bevy-версией.
+//! JSON-мост: снимок состояния для рендера/UI и команды игрока. Используется Bevy-клиентом.
 use crate::defs::*;
 use crate::map::{idx, inside};
 use petgraph::visit::EdgeRef;
@@ -10,27 +10,6 @@ fn r2(v: f32) -> f32 { (v * 100.0).round() / 100.0 }
 fn cost_json(c: &[(Item, u32)]) -> Vec<Value> { c.iter().map(|(i, n)| json!([*i as u8, n])).collect::<Vec<_>>() }
 
 impl Sim {
-    pub fn defs_json(&self) -> Value {
-        let blds: Vec<Value> = BS.iter().map(|k| {
-            let d = bdef(*k);
-            json!({"id": *k as u8, "name": d.name, "size": d.size, "hp": d.hp, "cost": cost_json(d.cost), "power": d.power,
-                   "pylon": d.pylon.map(|p| json!([p.0, p.1])), "light": d.light, "tech": d.tech.map(|t| json!([t.0, t.1])),
-                   "key": d.key, "desc": d.desc, "buildable": d.buildable})
-        }).collect();
-        let units: Vec<Value> = US.iter().map(|k| {
-            let d = udef(*k);
-            json!({"id": *k as u8, "name": d.name, "hp": d.hp, "speed": d.speed, "dmg": d.dmg, "range": d.range, "ammo": d.ammo,
-                   "fuel": d.fuel, "cost": cost_json(d.cost), "build": d.build, "dig": d.dig, "lights": d.lights,
-                   "stealth": d.stealth, "battery": d.battery, "tech": d.tech.map(|t| json!([t.0, t.1])), "desc": d.desc})
-        }).collect();
-        let tech: Vec<Value> = (0..3).map(|b| json!((0..4).map(|l| json!({
-            "name": TECH_NAMES[b][l], "desc": TECH_DESC[b][l], "req": cost_json(tech_req(b, (l + 1) as u8))
-        })).collect::<Vec<_>>())).collect();
-        json!({"items": ITEM_NAMES, "short": ITEM_SHORT, "buildings": blds, "units": units, "tech": tech,
-               "branches": BRANCH_NAMES, "ores": ORE_NAMES, "local": WIRE_RADIUS, "exchange": EXCHANGE_RADIUS, "dark": DARK, "w": MAP_W, "h": MAP_H,
-               "tile": TILE, "line_speed": LINE_SPEED, "siphon": SIPHON_KW})
-    }
-
     pub fn snapshot(&mut self) -> Value {
         let mut units: Vec<Value> = Vec::new();
         for u in self.units.values() {

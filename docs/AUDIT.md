@@ -2,7 +2,7 @@
 
 > **Исторический документ.** Описывает удалённый корневой прототип на Bevy 0.14
 > (`src/model.rs`, карта 96×72). При унификации игры прототип удалён, текущая
-> игра — workspace `crates/sim` + `crates/bevy` + `web/`
+> игра — workspace `crates/sim` + `crates/bevy`
 > (см. [UNIFICATION.md](UNIFICATION.md)). Аудит сохранён для истории
 > и не описывает текущий код.
 

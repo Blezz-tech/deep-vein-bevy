@@ -1,5 +1,5 @@
 //! Deep Vein Logistics — детерминированная симуляция (60 тиков/с).
-//! Никакого рендера: Bevy-оболочка и WASM-мост дёргают tick(), команды и снимок состояния.
+//! Никакого рендера: Bevy-клиент дёргает tick(), команды и снимок состояния.
 use crate::defs::*;
 use crate::map::{idx, inside, smooth, Map};
 use petgraph::graph::{NodeIndex, UnGraph};
@@ -87,13 +87,11 @@ pub struct Sim {
     ore_seen: BTreeSet<(i32, i32)>,
     nest_done: BTreeSet<(i32, i32)>,
     lava: Vec<(i32, i32)>,
-    pub out: Vec<u8>,
-    pub bin: Vec<u8>,
 }
 
 const DT: f32 = 1.0 / 60.0;
 
-/// Детерминированный ГПСЧ (xorshift64) — без внешних зависимостей и без JS-импортов в WASM.
+/// Детерминированный ГПСЧ (xorshift64) — без внешних зависимостей.
 #[derive(Clone, Copy)]
 pub struct Rng(pub u64);
 impl Rng {
@@ -116,7 +114,7 @@ impl Sim {
             hub_of: BTreeMap::new(), hub_dirty: true, pwr: [Pwr::default(); 3], siphoned: [0.0; 3],
             tech: [1; 3], etech: [1; 3], research: None, events: Vec::new(), toasts: Vec::new(),
             stats: Stats::default(), ai: Ai::default(), flashes: Vec::new(), schematics: Vec::new(),
-            ore_seen: BTreeSet::new(), nest_done: BTreeSet::new(), lava, out: Vec::new(), bin: Vec::new(),
+            ore_seen: BTreeSet::new(), nest_done: BTreeSet::new(), lava,
         };
         let pc = s.place(TEAM_PLAYER, B::Core, 15, MAP_H - 18, 0, true).unwrap();
         let ec = s.place(TEAM_ENEMY, B::Core, MAP_W - 18, 15, 0, true).unwrap();
