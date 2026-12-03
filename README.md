@@ -8,27 +8,26 @@
 Замысел и целевые правила: [дизайн-документ](docs/design/README.md).
 Как две старые версии были объединены в одну игру и что ещё не соответствует
 дизайн-документу: [UNIFICATION.md](docs/UNIFICATION.md).
+Как устроены сборка и установка через Nix: [nix/README.md](nix/README.md).
 
 ## Требования
 
-- NixOS (или Nix с включёнными flakes — их требует devenv под капотом) —
-  единственный поддерживаемый путь сборки и запуска. Ничего ставить вручную
-  не надо, кроме devenv и direnv: `devenv shell` выдаёт Rust с wasm-целью,
-  Node и Python, а `devenv tasks run build` — готовые артефакты.
+- NixOS (или Nix с включёнными flakes) — единственный поддерживаемый путь
+  сборки и запуска. Ничего ставить вручную не надо, кроме devenv и direnv:
+  `devenv shell` выдаёт Rust с wasm-целью, Node и Python, а `nix build` —
+  готовые пакеты.
 - Нативная версия: Wayland-сессия и видеодрайвер с Vulkan. X11/XWayland
   не поддерживаются.
 
 ## Быстрый старт
 
 ```sh
-direnv allow   # один раз: дальше shell с тулчейном включается сам
-devenv tasks run build                 # релизные сборки: бинарник + веб-версия
-./target/release/deep-vein-logistics   # нативная игра (Vulkan, Wayland-only)
-python3 web/serve.py 4173              # веб-версия: http://localhost:4173/
+nix run .#      # собрать и запустить нативную игру (Bevy + Vulkan, Wayland-only)
+nix run .#web   # собрать и раздать веб-версию: http://localhost:4173/
 ```
 
-При первом запуске devenv создаст `devenv.lock`: закоммитьте его, он пинит
-версии всех зависимостей окружения.
+При первом запуске Nix создаст `flake.lock`, а devenv — `devenv.lock`:
+закоммитьте оба, они пинят версии всех зависимостей.
 
 ## Разработка
 
@@ -91,7 +90,8 @@ assert'ы (база ИИ построена, производство работ
 ## Архитектура
 
 ```text
-devenv.nix/yaml  Весь Nix-слой: shell, тулчейн, проверки, сборки, dev-сервер.
+devenv.nix/yaml  devenv-окружение: shell, тулчейн, проверки, dev-сервер.
+flake.nix, nix/  Nix-слой: нативный и веб-пакеты, NixOS-модуль.
 crates/sim/    Детерминированное ядро: правила, карта 128×128, свет, ЛЭП
                (petgraph), конвейеры, производство, ИИ. Без движка.
                Тик 60 Гц, команды и JSON-снапшоты, C-ABI для WASM,
@@ -133,20 +133,18 @@ npm run build --prefix web
 python3 -m unittest discover -s tests -v
 ```
 
-Релизные сборки:
+Чистые Nix-сборки пакетов:
 
 ```sh
-devenv tasks run build   # target/release/deep-vein-logistics + web/dist/
+nix build .#deep-vein-logistics
+nix build .#web
 ```
 
 Те же шаги выполняет CI (`.github/workflows/check.yml`): ставит Nix и devenv,
-прогоняет `devenv tasks run check` и `devenv tasks run build`, публикует
-`web/dist/` и нативный бинарник как артефакты.
+прогоняет `devenv tasks run check`, собирает нативный пакет и публикует
+`web/dist/` как артефакт.
 
 ## Системная установка (NixOS)
 
-NixOS-модуля и пакетов в репозитории больше нет: весь Nix-слой — это devenv.
-Для постоянной работы соберите один раз (`devenv tasks run build`) и запускайте
-артефакты напрямую: `./target/release/deep-vein-logistics` для натива,
-`python3 web/serve.py 4173` для веба (systemd-юнит при желании пишется руками
-поверх этих команд).
+Через модуль из этого flake — игра, ярлык в меню и опциональный systemd-сервис
+веб-версии одной опцией. Подробности: [nix/README.md](nix/README.md).

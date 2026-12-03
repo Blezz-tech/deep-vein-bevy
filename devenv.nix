@@ -2,13 +2,10 @@
 #
 #   devenv shell            войти в shell (Rust stable + wasm32, Node, Python)
 #   devenv tasks run check  все проверки: cargo + wasm + npm + unittest
-#   devenv tasks run build  релизные сборки: нативный бинарник + веб-версия
 #   devenv up               vite dev-сервер для веб-версии
 #   devenv test             проверки выше плюс git-хуки
 #
-# devenv — единственный Nix-инструмент проекта: флейка нет, всё (shell,
-# проверки, сборки, CI) идёт отсюда. С direnv shell включается сам (.envrc);
-# достаточно `direnv allow`.
+# С direnv shell включается сам (.envrc); достаточно `direnv allow`.
 # Справочник опций: https://devenv.sh/reference/options/
 { pkgs, lib, config, ... }:
 
@@ -76,8 +73,6 @@
 
   # Проверки: `devenv tasks run check` (то же в CI). Задачи rust/web/python
   # независимы и идут параллельно; сборке веба предшествует свежий WASM.
-  # Релизные сборки: `devenv tasks run build` — бинарник
-  # target/release/deep-vein-logistics плюс веб-каталог web/dist/.
   tasks = {
     "check:rust" = {
       exec = ''
@@ -108,28 +103,6 @@
     "check:python" = {
       exec = "python3 -m unittest discover -s tests -v";
       before = [ "devenv:enterTest" ];
-    };
-
-    # Релизные сборки: `devenv tasks run build` (то же в CI). Флейка в репо
-    # больше нет, поэтому артефакты собираются cargo/npm напрямую из shell.
-    "build:native" = {
-      exec = "cargo build --locked --release -p deep-vein-bevy";
-    };
-
-    "build:web" = {
-      exec = ''
-        set -euo pipefail
-        npm ci --prefix web --ignore-scripts --no-audit --no-fund
-        npm run build --prefix web
-      '';
-      after = [ "sim:wasm" ];
-    };
-
-    # Именованный корень сборок без exec (как встроенная devenv:enterTest):
-    # точное совпадение побеждает префиксный поиск, поэтому
-    # `devenv tasks run build` всегда гоняет обе задачи выше.
-    "build" = {
-      after = [ "build:native" "build:web" ];
     };
 
     # Установка npm-зависимостей для `devenv up`: пропускается, если

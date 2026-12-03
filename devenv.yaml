@@ -1,5 +1,6 @@
-# Пины окружения: nixpkgs 26.11, поверх него rust-overlay и git-hooks.
-# devenv.lock создастся сам при первом запуске devenv — закоммитьте его.
+# Пины окружения: nixpkgs — та же ветка, что во flake.nix, чтобы shell
+# и `nix build` собирались из одного nixpkgs. devenv.lock создастся сам
+# при первом запуске devenv — закоммитьте его, как flake.lock.
 inputs:
   nixpkgs:
     url: github:NixOS/nixpkgs/nixos-26.11
