@@ -3,11 +3,11 @@
 //! рендер мира одним мешем (GPU instancing-подобная отрисовка квадов), карта света — текстурой.
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
-use bevy::render::mesh::{Indices, Mesh, Mesh2d, PrimitiveTopology};
+use bevy::mesh::{Indices, Mesh, Mesh2d, PrimitiveTopology};
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::input::mouse::{MouseMotion, MouseWheel};
-use bevy::render::view::NoFrustumCulling;
-use bevy::sprite::{ColorMaterial, MeshMaterial2d};
+use bevy::camera::visibility::NoFrustumCulling;
+use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
 use deep_vein_sim::defs::*;
 use deep_vein_sim::sim::Sim;
 use serde_json::{json, Value};
@@ -57,7 +57,7 @@ impl Quads {
 fn main() {
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window { title: "Deep Vein Logistics — Глубинная Жила".into(), resolution: (1600.0, 900.0).into(), ..default() }),
+            primary_window: Some(Window { title: "Deep Vein Logistics — Глубинная Жила".into(), resolution: (1600, 900).into(), ..default() }),
             ..default()
         }))
         .insert_resource(SimRes(Sim::new(1, 1)))
@@ -84,7 +84,7 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
     let world = meshes.add(Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default()));
     commands.spawn((Mesh2d(world.clone()), MeshMaterial2d(materials.add(ColorMaterial::from_color(Color::WHITE))), Transform::default(), NoFrustumCulling));
     let hud = commands.spawn((
-        Text::new(""), TextFont { font_size: 15.0, ..default() }, TextColor(Color::srgb(0.95, 0.9, 0.8)),
+        Text::new(""), TextFont { font_size: bevy::text::FontSize::Px(15.0), ..default() }, TextColor(Color::srgb(0.95, 0.9, 0.8)),
         Node { position_type: PositionType::Absolute, top: Val::Px(8.0), left: Val::Px(10.0), ..default() },
     )).id();
     commands.insert_resource(Handles { world, map, hud });
@@ -205,10 +205,10 @@ fn mesh_system(snap: Res<Snap>, h: Res<Handles>, _view: Res<View2>, mode: Res<Mo
 }
 
 fn input_system(
-    keys: Res<ButtonInput<KeyCode>>, mouse: Res<ButtonInput<MouseButton>>, mut wheel: EventReader<MouseWheel>, mut motion: EventReader<MouseMotion>,
+    keys: Res<ButtonInput<KeyCode>>, mouse: Res<ButtonInput<MouseButton>>, mut wheel: MessageReader<MouseWheel>, mut motion: MessageReader<MouseMotion>,
     windows: Query<&Window>, time: Res<Time>, mut sim: ResMut<SimRes>, mut view: ResMut<View2>, mut mode: ResMut<Mode>, mut cam: Query<&mut Transform, With<Camera>>,
 ) {
-    let Ok(win) = windows.get_single() else { return };
+    let Ok(win) = windows.single() else { return };
     let (vw, vh) = (win.width(), win.height());
     let dt = time.delta_secs();
     if mode.over { if keys.just_pressed(KeyCode::KeyR) { *sim = SimRes(Sim::new((time.elapsed_secs() * 1000.0) as u32 + 1, 1)); mode.over = false; } return; }
@@ -222,7 +222,7 @@ fn input_system(
     view.x = view.x.clamp(-60.0, MAP_W as f32 * T - vw / view.zoom + 60.0);
     view.y = view.y.clamp(-60.0, MAP_H as f32 * T - vh / view.zoom + 60.0);
     if let Some(c) = win.cursor_position() { mode.mouse = (view.x + (c.x - vw * 0.5) / view.zoom, view.y + (c.y - vh * 0.5) / view.zoom); }
-    if let Ok(mut t) = cam.get_single_mut() { t.translation = Vec3::new(view.x, -view.y, 0.0); t.scale = Vec3::splat(view.zoom); }
+    if let Ok(mut t) = cam.single_mut() { t.translation = Vec3::new(view.x, -view.y, 0.0); t.scale = Vec3::splat(view.zoom); }
     let (mx, my) = mode.mouse; let (tx, ty) = ((mx / T).floor() as i32, (my / T).floor() as i32);
 
     if keys.just_pressed(KeyCode::Space) { mode.paused = !mode.paused; }
