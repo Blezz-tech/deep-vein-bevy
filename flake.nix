@@ -113,6 +113,13 @@
               echo "  ./scripts/build-sim-wasm.sh   ядро -> WASM для веб-версии"
               echo "  npm run build --prefix web    сборка веба в web/dist"
               rustc --version
+              # Node-зависимости веба: ставятся сами при первом входе в shell
+              # и при изменении package-lock.json, чтобы `npm run` не падал с
+              # "vite: command not found". Только из корня репозитория.
+              if [ -f web/package.json ] && { [ ! -d web/node_modules ] || [ web/package-lock.json -nt web/node_modules/.package-lock.json ]; }; then
+                echo "Installing web/node_modules (npm ci)..."
+                npm ci --prefix web --ignore-scripts --no-audit --no-fund || echo "WARNING: npm ci failed — run it manually" >&2
+              fi
             '';
           };
         });
