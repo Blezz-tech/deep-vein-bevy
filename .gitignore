@@ -7,6 +7,7 @@ web/node_modules/
 web/.vite/
 web/*.tsbuildinfo
 *.log
+/log
 /shots/
 __pycache__/
 *.py[cod]
