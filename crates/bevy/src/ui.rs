@@ -36,6 +36,14 @@ const PURP: Color = Color::srgb(0.75, 0.55, 1.0);
 
 const STOCK_TOP: [usize; 11] = [5, 7, 6, 8, 9, 10, 1, 3, 4, 11, 12];
 const PHASES: [&str; 4] = ["Проходка", "Разведка глубин", "Война в тенях", "Штурм Ядра"];
+const FEATS: [(&str, &str); 6] = [
+    ("Бурение и тьма", "Старт в замкнутой пещере. Сланец, гранит, обсидиан. Свет — оружие и уязвимость."),
+    ("Единая энергосеть", "Опоры ЛЭП, пролёты, перегрузка, потери, вампиры-диверсанты."),
+    ("Свободные конвейеры", "Линии сами огибают стены. Юниты ходят поверх. Линию можно перерезать."),
+    ("Модульные цепочки", "Руда → слитки → сталь → шасси + орудия → танк."),
+    ("Древо технологий", "3 ветки × 4 уровня. Терминал физически поглощает ресурсы."),
+    ("Война в тенях", "Танки бурят туннели, кроты ставят вампиров, турели слепы без света."),
+];
 const DIFFS: [(&str, &str); 3] = [
     ("Рекрут", "Враг медлит и бьёт реже"),
     ("Ветеран", "Честная война по документу"),
@@ -98,6 +106,10 @@ pub enum Vis { SelBox, WarnBox, Top, Bot, HintBox, Mini, Tech, Schem, Help, Paus
 #[derive(Component)] pub(crate) struct SchemRow;
 
 
+fn short_name(name: &str) -> String {
+    let w = name.split(' ').next().unwrap_or(name);
+    if w.chars().count() > 11 { format!("{}…", w.chars().take(10).collect::<String>()) } else { w.to_string() }
+}
 fn tf(font: &Handle<Font>, s: String, size: f32) -> (Text, TextFont, TextColor) {
     (Text::new(s), TextFont { font: FontSource::Handle(font.clone()), font_size: FontSize::Px(size), ..default() }, TextColor(INK))
 }
@@ -106,7 +118,8 @@ fn spawn_btn(c: &mut Commands, parent: Entity, id: UiBtn, label: &str, size: f32
     c.entity(parent).with_children(|p| {
         p.spawn((Button, id,
             Node { width: Val::Px(w), height: Val::Px(h), justify_content: JustifyContent::Center, align_items: AlignItems::Center,
-                border: UiRect::all(Val::Px(1.0)), margin: UiRect::all(Val::Px(2.0)), flex_shrink: 0.0, ..default() },
+                border: UiRect::all(Val::Px(1.0)), margin: UiRect::all(Val::Px(2.0)), flex_shrink: 0.0,
+                overflow: Overflow::clip(), ..default() },
             BackgroundColor(BTN), BorderColor::all(BTN_BD), observe(on_btn)))
             .with_children(|q| { q.spawn((tx, tfo, tc)); });
     });
@@ -148,12 +161,13 @@ pub fn spawn_ui(c: &mut Commands, font: Handle<Font>, mini: Handle<Image>) {
         let d = &BDEFS[k];
         if !d.buildable { continue; }
         let cost = if d.cost.is_empty() { String::from("\u{2014}") } else { d.cost.iter().map(|(_, n)| n.to_string()).collect::<Vec<_>>().join("\u{b7}") };
-        let short = d.name.split(' ').next().unwrap_or(d.name);
+        let short = short_name(d.name);
         let (lx, lfo, lc) = tf(&font, format!("[{}]\n{}\n{}", d.key.to_uppercase(), short, cost), 9.0);
         c.entity(bot).with_children(|p| {
             p.spawn((Button, UiBtn::Build(k as i32),
                 Node { width: Val::Px(66.0), height: Val::Px(76.0), justify_content: JustifyContent::Center, align_items: AlignItems::Center,
-                    border: UiRect::all(Val::Px(1.0)), margin: UiRect::all(Val::Px(2.0)), flex_shrink: 0.0, ..default() },
+                    border: UiRect::all(Val::Px(1.0)), margin: UiRect::all(Val::Px(2.0)), flex_shrink: 0.0,
+                    overflow: Overflow::clip(), ..default() },
                 BackgroundColor(BTN), BorderColor::all(BTN_BD), observe(on_btn)))
                 .with_children(|q| { q.spawn((lx, lfo, lc, Txt::Build(k as i32))); });
         });
@@ -365,6 +379,25 @@ pub fn spawn_ui(c: &mut Commands, font: Handle<Font>, mini: Handle<Image>) {
         let (dx, dfo, _) = tf(&font, String::from("Матч 20–40 минут · уничтожьте ядро врага на северо-востоке"), 11.0);
         p.spawn((dx, dfo, TextColor(DIM)));
     });
+    let mut fi = 0usize;
+    for _ in 0..2 {
+        let r = c.spawn(Node { flex_direction: FlexDirection::Row, ..default() }).id();
+        c.entity(menu).add_child(r);
+        c.entity(r).with_children(|p| {
+            for _ in 0..3 {
+                let (t, d) = FEATS[fi]; fi += 1;
+                p.spawn((Node { width: Val::Px(220.0), flex_direction: FlexDirection::Column,
+                    padding: UiRect::all(Val::Px(8.0)), margin: UiRect::all(Val::Px(4.0)),
+                    border: UiRect::all(Val::Px(1.0)), ..default() },
+                    BackgroundColor(BTN), BorderColor::all(BTN_BD))).with_children(|q| {
+                    let (tx, tfo, _) = tf(&font, t.to_string(), 11.0);
+                    q.spawn((tx, tfo, TextColor(AMBER)));
+                    let (dx, dfo, _) = tf(&font, d.to_string(), 9.0);
+                    q.spawn((dx, dfo, TextColor(DIM)));
+                });
+            }
+        });
+    }
     let drow = c.spawn(Node { flex_direction: FlexDirection::Row, ..default() }).id();
     c.entity(menu).add_child(drow);
     for d in 0..3u8 {
@@ -598,7 +631,7 @@ pub fn ui_tick(
             Txt::Build(k) => {
                 let kk = (k as usize).min(B_COUNT - 1);
                 let d = &BDEFS[kk];
-                let short = d.name.split(' ').next().unwrap_or(d.name);
+                let short = short_name(d.name);
                 let locked = d.tech.map(|(b, l)| tech_lv(&s, b) < l).unwrap_or(false);
                 **t = if locked {
                     format!("[{}]\n{}\nзамок ур.{}", d.key.to_uppercase(), short, d.tech.map(|(_, l)| l).unwrap_or(0))

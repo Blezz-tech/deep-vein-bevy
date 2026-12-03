@@ -8,6 +8,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::mesh::{Mesh, Mesh2d, PrimitiveTopology};
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bevy::image::ImageSampler;
 use bevy::input::mouse::{MouseMotion, MouseWheel};
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
@@ -48,6 +49,7 @@ fn main() {
             primary_window: Some(Window { title: "Deep Vein Logistics — Глубинная Жила".into(), resolution: (1600, 900).into(), ..default() }),
             ..default()
         }))
+        .insert_resource(ClearColor(Color::srgb(0.012, 0.016, 0.028)))
         .insert_resource(SimRes(sim))
         .insert_resource(View2 { x: ccx * T - 800.0, y: ccy * T - 450.0, zoom: 1.0 })
         .insert_resource(Mode { kind: 0, build: -1, sel_bld: 0, sel_units: Vec::new(), drag: None, paused: false, mouse: (0.0, 0.0), over: false, dir: 0, screen: 0, diff: 1, speed: 1, tech_open: false, schem_open: false, help_open: false, placing_schem: -1, logi_src: Vec::new() })
@@ -64,10 +66,11 @@ fn main() {
 fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<ColorMaterial>>, mut images: ResMut<Assets<Image>>, mut fonts: ResMut<Assets<bevy::text::Font>>) {
     commands.spawn(Camera2d::default());
     let n = (MAP_W * MAP_H) as usize;
-    let img = Image::new(
+    let mut img = Image::new(
         Extent3d { width: MAP_W as u32, height: MAP_H as u32, depth_or_array_layers: 1 },
         TextureDimension::D2, vec![0u8; n * 4], TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default(),
     );
+    img.sampler = ImageSampler::nearest();
     let map = images.add(img);
     commands.spawn((
         Sprite { image: map.clone(), custom_size: Some(Vec2::new(MAP_W as f32 * T, MAP_H as f32 * T)), ..default() },
@@ -75,10 +78,12 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
     ));
     let world = meshes.add(Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default()));
     commands.spawn((Mesh2d(world.clone()), MeshMaterial2d(materials.add(ColorMaterial::from_color(Color::WHITE))), Transform::default(), NoFrustumCulling));
-    let mini = images.add(Image::new(
+    let mut mini_img = Image::new(
         Extent3d { width: MAP_W as u32, height: MAP_H as u32, depth_or_array_layers: 1 },
         TextureDimension::D2, vec![0u8; n * 4], TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default(),
-    ));
+    );
+    mini_img.sampler = ImageSampler::nearest();
+    let mini = images.add(mini_img);
     let hud_font = fonts.add(bevy::text::Font::from_bytes(HUD_FONT.to_vec()));
     commands.insert_resource(Handles { world, map, mini: mini.clone(), font: hud_font.clone() });
     ui::spawn_ui(&mut commands, hud_font, mini);
@@ -147,10 +152,18 @@ fn input_system(
     if let Some(c) = win.cursor_position() { mode.mouse = (view.x + (c.x - vw * 0.5) / view.zoom, view.y + (c.y - vh * 0.5) / view.zoom); }
     // Тряска камеры от взрывов: детерминированное «случайное» смещение от shake (см. render::Fx).
     if let Ok(mut t) = cam.single_mut() {
+        // Camera2d смотрит в ЦЕНТР вида, а view хранит левый верхний угол:
+        // translation = угол + пол-экрана в мировых единицах. Scale камеры —
+        // обратный зум (больше scale = видно больше).
+        let zs = 1.0 / view.zoom;
         let sh = fx.shake * fx.shake * 14.0;
         let et = time.elapsed_secs();
-        t.translation = Vec3::new(view.x + (et * 131.7).sin() * 0.5 * sh, -(view.y + (et * 97.3).cos() * 0.5 * sh), 0.0);
-        t.scale = Vec3::splat(view.zoom);
+        t.translation = Vec3::new(
+            view.x + vw * 0.5 * zs + (et * 131.7).sin() * 0.5 * sh,
+            -(view.y + vh * 0.5 * zs) - (et * 97.3).cos() * 0.5 * sh,
+            0.0,
+        );
+        t.scale = Vec3::splat(zs);
     }
     let (mx, my) = mode.mouse; let (tx, ty) = ((mx / T).floor() as i32, (my / T).floor() as i32);
     let blocked = over_ui(sx, sy, vw, vh, &mode, &snap.s);
