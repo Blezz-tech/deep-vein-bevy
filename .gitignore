@@ -1,6 +1,5 @@
 /target/
 /debug/
-/result*
 .direnv/
 web/dist/
 web/node_modules/
