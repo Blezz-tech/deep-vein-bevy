@@ -4,10 +4,17 @@ version = "0.1.0"
 edition = "2021"
 description = "Deep Vein Logistics — нативная версия на Bevy ECS (Vulkan/wgpu). Ядро правил — deep-vein-sim."
 
+# Стабильное имя бинарника для пакета, модуля и .desktop (имя пакета прежнее).
+[[bin]]
+name = "deep-vein-logistics"
+path = "src/main.rs"
+
 [dependencies]
 deep-vein-sim = { path = "../sim" }
 bevy = { version = "0.15", default-features = false, features = [
     "bevy_winit", "bevy_render", "bevy_core_pipeline", "bevy_sprite", "bevy_text", "bevy_ui",
-    "bevy_asset", "bevy_window", "default_font", "tonemapping_luts", "multi_threaded", "x11",
+    "bevy_asset", "bevy_window", "default_font", "tonemapping_luts", "multi_threaded",
+    # Wayland-only: бэкенд winit без X11.
+    "wayland",
 ] }
 serde_json = "1"

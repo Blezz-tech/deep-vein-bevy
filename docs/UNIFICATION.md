@@ -90,3 +90,28 @@ docs/design/             GDD 0.3 — целевой дизайн (не отчё�
 5. Мелкая сетка 256×256 (DEC-07): ABI, генерация, баланс, perf.
 6. PWR-03: ручной возврат кабеля после перегрева.
 7. Сверка чисел экономики с таблицами GDD через плейтесты.
+
+## После унификации: NixOS-pure
+
+- Нативный клиент переведён на Wayland-only: фича Bevy `x11` заменена на
+  `wayland`, X11/XWayland больше не поддерживаются. GDD §01 обновлён
+  («целевая система — NixOS»).
+- Nix-слой восстановлен с нуля под новую раскладку и только под NixOS/Linux:
+  `flake.nix` (nixpkgs 25.11 + rust-overlay для wasm-цели), `nix/package.nix`
+  (нативный клиент), `nix/web.nix` (wasm ядра + Vite-сборка в `serve.py + dist/`),
+  `nix/nixos-module.nix` (системная установка одной опцией). Вырезаны:
+  Darwin-ветки, сборка ради всех платформ, non-flake `default.nix`,
+  X11-библиотеки. Детали — в `nix/README.md`.
+- Бинарник клиента переименован в `deep-vein-logistics` (`[[bin]]`, имя пакета
+  `deep-vein-bevy` прежнее) — стабильное имя для пакета, модуля и `.desktop`.
+- CI переписан на Nix: установка Nix, `nix build .#deep-vein-logistics`, все
+  Rust/веб/Python-проверки внутри `nix develop`, артефакт `web/dist/`. Матрица
+  Linux/Windows, rustup-toolchain action и `apt-get` удалены.
+- Доки переведены на Nix как единственный путь сборки.
+
+Переходные шаги (выполнить на машине с Nix, здесь это недоступно):
+
+1. `nix develop`, затем `cargo check` — допишет Wayland-подграф в `Cargo.lock`
+   (без этого красные любые Rust-сборки: `nix build`, CI). Закоммитить lock.
+2. `nix build .#web`, вписать правильный `npmDepsHash` из текста ошибки
+   в `nix/web.nix`, раскомментировать шаг веб-пакета в CI. Закоммитить.

@@ -8,37 +8,55 @@
 Замысел и целевые правила: [дизайн-документ](docs/design/README.md).
 Как две старые версии были объединены в одну игру и что ещё не соответствует
 дизайн-документу: [UNIFICATION.md](docs/UNIFICATION.md).
+Как устроены сборка и установка через Nix: [nix/README.md](nix/README.md).
+
+## Требования
+
+- NixOS (или Nix с включёнными flakes) — единственный поддерживаемый путь
+  сборки и запуска. Ничего ставить вручную не надо: `nix develop` выдаёт Rust
+  с wasm-целью, Node и Python, а `nix build` — готовые пакеты.
+- Нативная версия: Wayland-сессия и видеодрайвер с Vulkan. X11/XWayland
+  не поддерживаются.
 
 ## Быстрый старт
+
+```sh
+nix run .#      # собрать и запустить нативную игру (Bevy + Vulkan, Wayland-only)
+nix run .#web   # собрать и раздать веб-версию: http://localhost:4173/
+```
+
+При первом запуске Nix создаст `flake.lock` — закоммитьте его: он пинит версии
+всех зависимостей.
+
+## Разработка
+
+```sh
+nix develop     # shell со всем тулчейном
+```
+
+С `direnv` shell включается сам: в корне уже лежит `.envrc` (`use flake`),
+достаточно один раз выполнить `direnv allow`.
+
+Все команды ниже — внутри `nix develop`.
 
 ### Нативная версия (Rust + Bevy 0.15, Vulkan)
 
 ```sh
-cargo run --locked --release -p deep-vein-bevy
-# или ./run-native.sh — то же самое
-```
-
-На Ubuntu/Debian для сборки нужны:
-
-```sh
-sudo apt-get install build-essential pkg-config libx11-dev libxkbcommon-dev libudev-dev libasound2-dev
+./run-native.sh
+# то же самое: cargo run --locked --release -p deep-vein-bevy
 ```
 
 ### Веб-версия (то же Rust-ядро в WASM + Canvas/React)
 
 ```sh
+./scripts/build-sim-wasm.sh   # после изменений в crates/sim
 npm ci --prefix web --ignore-scripts --no-audit --no-fund
 npm run build --prefix web
 python3 web/serve.py 4173
 ```
 
 Откройте `http://localhost:4173`. Сборка — один самодостаточный `index.html`
-(ядро симуляции вшито в base64). После изменений в `crates/sim` сначала
-пересоберите WASM:
-
-```sh
-./scripts/build-sim-wasm.sh
-```
+(ядро симуляции вшито в base64).
 
 ### Headless-проверка правил (без графики)
 
@@ -71,12 +89,13 @@ assert'ы (база ИИ построена, производство работ
 ## Архитектура
 
 ```text
+flake.nix, nix/  Nix-слой: devShell, нативный и веб-пакеты, NixOS-модуль.
 crates/sim/    Детерминированное ядро: правила, карта 128×128, свет, ЛЭП
                (petgraph), конвейеры, производство, ИИ. Без движка.
                Тик 60 Гц, команды и JSON-снапшоты, C-ABI для WASM,
                headless-бинарник для проверок.
 crates/bevy/   Нативный клиент: Bevy 0.15 поверх того же ядра
-               (ввод → команды, снапшот → рендер).
+               (ввод → команды, снапшот → рендер). Бинарник deep-vein-logistics.
 web/           Браузерный клиент: то же ядро в WASM + Canvas-рендер
                и HUD на React. serve.py — сервер для dist/.
 scripts/       build-sim-wasm.sh — ядро → wasm32 → base64 в web/shell.
@@ -87,7 +106,14 @@ docs/design/   Целевой дизайн-документ (GDD), редакц�
 Одно ядро — один источник правил. Оболочки не дублируют логику: натив и веб
 выполняют один и тот же код симуляции.
 
+Почему `crates/` — это стандартный Cargo workspace: ядро и клиенты — отдельные
+крейты с собственными зависимостями, но общим `Cargo.lock`. Сливать их в один
+крейт нельзя: ядро обязано оставаться без движка (GDD §08), чтобы один и тот же
+код выполнялся нативно и в WASM.
+
 ## Проверки
+
+Внутри `nix develop`:
 
 ```sh
 cargo check --locked --all-targets
@@ -99,13 +125,18 @@ npm run build --prefix web
 python3 -m unittest discover -s tests -v
 ```
 
-Те же шаги выполняет CI (`.github/workflows/check.yml`): задача `rust`
-на Linux/Windows, задача `web` пересобирает WASM из исходников ядра и
-публикует `web/dist/` как артефакт.
+Чистые Nix-сборки пакетов:
 
-## Требования
+```sh
+nix build .#deep-vein-logistics
+nix build .#web
+```
 
-- Rust stable через rustup (см. `rust-toolchain.toml`; lockfile требует
-  современный тулчейн).
-- Натив: видеодрайвер с Vulkan; Linux использует X11/XWayland.
-- Веб: Node 22, Python 3.11+ (только стандартная библиотека).
+Те же шаги выполняет CI (`.github/workflows/check.yml`): одна Nix-задача
+ставит Nix, собирает нативный пакет, прогоняет Rust/веб/Python-проверки внутри
+devShell и публикует `web/dist/` как артефакт.
+
+## Системная установка (NixOS)
+
+Через модуль из этого flake — игра, ярлык в меню и опциональный systemd-сервис
+веб-версии одной опцией. Подробности: [nix/README.md](nix/README.md).

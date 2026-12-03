@@ -4,6 +4,7 @@
 ядра, JSON-снапшот — в рендер (карта текстурой «тайл на пиксель», мир одним
 мешем) и HUD. Никаких собственных правил игры здесь нет.
 
-Запуск: `cargo run --locked --release -p deep-vein-bevy` (или `./run-native.sh`
-из корня). Требования: Vulkan, на Linux — X11/XWayland и dev-пакеты из
-корневого README.
+Запуск: `nix run .#` из корня, или внутри `nix develop` —
+`cargo run --locked --release -p deep-vein-bevy` (то же делает `./run-native.sh`
+из корня). Бинарник называется `deep-vein-logistics`. Требования: Vulkan
+и Wayland-сессия (X11/XWayland не поддерживаются).
