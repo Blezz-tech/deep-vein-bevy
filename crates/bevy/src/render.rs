@@ -724,47 +724,49 @@ pub fn map_system(snap: Res<Snap>, h: Res<Handles>, mut images: ResMut<Assets<Im
     if !snap.t.is_finite() || snap.bytes.is_empty() || snap.t > 0.0 {
         return;
     }
-    let Some(mut img) = images.get_mut(&h.map) else { return };
-    let n = (MAP_W * MAP_H) as usize;
-    let b = &snap.bytes;
-    // Bevy 0.20: у Image.data тип Option<Vec<u8>> (картинка может жить только на GPU).
-    let data = img.data.as_mut().expect("map texture must have CPU-side pixels");
-    for i in 0..n {
-        let ex = b[2 * n + i] != 0;
-        let l = b[3 * n + i] as f32 / 255.0;
-        let vis = l.max(if ex { 0.05 } else { 0.0 });
-        let r = b[i];
-        let o = b[n + i];
-        let hsh = ((i * 2654435761) >> 8) % 12;
-        let mut c = if !ex {
-            [0.0, 0.0, 0.0]
-        } else if r == FLOOR {
-            [0.25 + hsh as f32 * 0.004, 0.21 + hsh as f32 * 0.003, 0.17]
-        } else if r == SHALE {
-            [0.24, 0.21, 0.19]
-        } else if r == GRANITE {
-            [0.29, 0.30, 0.35]
-        } else {
-            [0.10, 0.08, 0.13]
-        };
-        if ex && o == ORE_LAVA {
-            c = [1.0, 0.45, 0.1];
-        } else if ex && o > 0 {
-            let oc = match o {
-                ORE_IRON => [0.85, 0.45, 0.05],
-                ORE_COAL => [0.05, 0.06, 0.08],
-                ORE_COPPER => [0.95, 0.45, 0.1],
-                ORE_CRYSTAL => [0.4, 0.9, 1.0],
-                _ => [0.9, 0.92, 0.95],
+    {
+        let Some(mut img) = images.get_mut(&h.map) else { return };
+        let n = (MAP_W * MAP_H) as usize;
+        let b = &snap.bytes;
+        // Bevy 0.20: у Image.data тип Option<Vec<u8>> (картинка может жить только на GPU).
+        let data = img.data.as_mut().expect("map texture must have CPU-side pixels");
+        for i in 0..n {
+            let ex = b[2 * n + i] != 0;
+            let l = b[3 * n + i] as f32 / 255.0;
+            let vis = l.max(if ex { 0.05 } else { 0.0 });
+            let r = b[i];
+            let o = b[n + i];
+            let hsh = ((i * 2654435761) >> 8) % 12;
+            let mut c = if !ex {
+                [0.0, 0.0, 0.0]
+            } else if r == FLOOR {
+                [0.25 + hsh as f32 * 0.004, 0.21 + hsh as f32 * 0.003, 0.17]
+            } else if r == SHALE {
+                [0.24, 0.21, 0.19]
+            } else if r == GRANITE {
+                [0.29, 0.30, 0.35]
+            } else {
+                [0.10, 0.08, 0.13]
             };
-            if (i % 5) < 2 {
-                c = oc;
+            if ex && o == ORE_LAVA {
+                c = [1.0, 0.45, 0.1];
+            } else if ex && o > 0 {
+                let oc = match o {
+                    ORE_IRON => [0.85, 0.45, 0.05],
+                    ORE_COAL => [0.05, 0.06, 0.08],
+                    ORE_COPPER => [0.95, 0.45, 0.1],
+                    ORE_CRYSTAL => [0.4, 0.9, 1.0],
+                    _ => [0.9, 0.92, 0.95],
+                };
+                if (i % 5) < 2 {
+                    c = oc;
+                }
             }
+            for k in 0..3 {
+                data[i * 4 + k] = (c[k] * vis * 255.0) as u8;
+            }
+            data[i * 4 + 3] = 255;
         }
-        for k in 0..3 {
-            data[i * 4 + k] = (c[k] * vis * 255.0) as u8;
-        }
-        data[i * 4 + 3] = 255;
     }
     // ── миникарта (порт drawMinimap): та же раскладка пикселей, масштаб 1:1 ──
     let Ok(win) = windows.single() else { return };

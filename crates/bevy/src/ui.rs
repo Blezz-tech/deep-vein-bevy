@@ -234,9 +234,9 @@ pub fn spawn_ui(c: &mut Commands, font: Handle<Font>, mini: Handle<Image>) {
         padding: UiRect::all(Val::Px(10.0)), ..default() }, BackgroundColor(PANEL))).id();
     c.entity(tech).add_child(tpanel);
     c.entity(tpanel).with_children(|p| {
-        let (tx, tfo, tc) = tf(&font, String::from("ДРЕВО ТЕХНОЛОГИЙ"), 16.0);
+        let (tx, tfo, _) = tf(&font, String::from("ДРЕВО ТЕХНОЛОГИЙ"), 16.0);
         p.spawn((tx, tfo, TextColor(PURP)));
-        let (dx, dfo, dc) = tf(&font, String::from("Терминал физически поглощает ресурсы. Подведите к нему линии или поставьте рядом со Складом/Ядром."), 10.0);
+        let (dx, dfo, _) = tf(&font, String::from("Терминал физически поглощает ресурсы. Подведите к нему линии или поставьте рядом со Складом/Ядром."), 10.0);
         p.spawn((dx, dfo, TextColor(DIM)));
         let (gx, gfo, gc) = tf(&font, String::new(), 11.0);
         p.spawn((gx, gfo, gc, Txt::Prog));

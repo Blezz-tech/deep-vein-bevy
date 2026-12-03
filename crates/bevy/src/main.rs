@@ -203,7 +203,7 @@ fn input_system(
     }
     // Краевой пан (как в вебе): не на паузе и не над интерфейсом.
     if !mode.paused && !blocked && sx >= 0.0 {
-        let (mut dx, mut dy) = (0.0, 0.0);
+        let (mut dx, mut dy): (f32, f32) = (0.0, 0.0);
         if sx < 12.0 { dx -= 1.0; } if sx > vw - 12.0 { dx += 1.0; }
         if sy < 12.0 { dy -= 1.0; } if sy > vh - 12.0 { dy += 1.0; }
         if dx != 0.0 || dy != 0.0 {
