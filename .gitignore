@@ -8,6 +8,8 @@ web/.vite/
 web/*.tsbuildinfo
 *.log
 /log
+/.devenv/
+/.pre-commit-config.yaml
 /shots/
 __pycache__/
 *.py[cod]
