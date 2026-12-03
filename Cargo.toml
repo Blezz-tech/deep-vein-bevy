@@ -8,3 +8,13 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# Быстрые итерации по официальному setup guide Bevy: свой код почти без
+# оптимизаций (пересборка за секунды), зависимости — с полной (приемлемый
+# FPS в dev). Первая сборка долгая один раз, дальше работает кэш.
+# https://bevy.org/learn/quick-start/getting-started/setup/
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

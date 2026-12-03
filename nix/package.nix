@@ -9,6 +9,8 @@
   pkg-config,
   makeWrapper,
   autoPatchelfHook,
+  clang,
+  mold,
   alsa-lib,
   udev,
   vulkan-loader,
@@ -49,7 +51,9 @@ rustPlatform.buildRustPackage {
     runHook postInstall
   '';
 
-  nativeBuildInputs = [ pkg-config makeWrapper ]
+  # clang+mold: репозиторный .cargo/config.toml задаёт linker="clang" +
+  # -fuse-ld=mold, без них песочная сборка не слинкуется (и линкуется дольше).
+  nativeBuildInputs = [ pkg-config makeWrapper clang mold ]
     ++ lib.optionals stdenv.hostPlatform.isLinux [ autoPatchelfHook ];
 
   # Wayland-only: никаких libX11/libXcursor/libXi/libXrandr.

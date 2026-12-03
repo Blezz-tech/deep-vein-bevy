@@ -5,9 +5,10 @@
 мешем) и HUD. Никаких собственных правил игры здесь нет.
 
 Запуск: `nix run .#` из корня, или внутри `nix develop` —
-`cargo run --locked --release -p deep-vein-bevy` (то же делает `./run-native.sh`
-из корня). Бинарник называется `deep-vein-logistics`. Требования: Vulkan
-и Wayland-сессия (X11/XWayland не поддерживаются).
+`cargo run --locked -p deep-vein-bevy --features bevy/dynamic_linking`
+(то же делает `./run-native.sh` из корня: dev-профиль, линкер Mold,
+динамическая линковка Bevy). Бинарник называется `deep-vein-logistics`.
+Требования: Vulkan и Wayland-сессия (X11/XWayland не поддерживаются).
 
 Шрифт HUD (Fira Sans с кириллицей, OFL 1.1) лежит в `assets/fonts/` и вшит
 в бинарник через `include_bytes!`: дефолтный шрифт Bevy 0.20 кириллицы
