@@ -43,7 +43,7 @@ const DIFFS: [(&str, &str); 3] = [
 ];
 
 // ── тосты и зал славы ──
-struct ToastRec { text: String, kind: u8, ttl: f32 } // kind: 0 info 1 good 2 warn 3 bad
+pub(crate) struct ToastRec { text: String, kind: u8, ttl: f32 } // kind: 0 info 1 good 2 warn 3 bad
 #[derive(Resource, Default)]
 pub struct Toasts(pub Vec<ToastRec>);
 #[derive(Resource)]
@@ -93,9 +93,9 @@ pub enum Txt {
 }
 #[derive(Component, Clone, Copy)]
 pub enum Vis { SelBox, WarnBox, Top, Bot, HintBox, Mini, Tech, Schem, Help, Pause, Over, Menu, ToastV(usize) }
-#[derive(Component)] struct TechBox { b: u8, l: u8 }
-#[derive(Component)] struct SchemList;
-#[derive(Component)] struct SchemRow;
+#[derive(Component)] pub(crate) struct TechBox { b: u8, l: u8 }
+#[derive(Component)] pub(crate) struct SchemList;
+#[derive(Component)] pub(crate) struct SchemRow;
 
 
 fn tf(font: &Handle<Font>, s: String, size: f32) -> (Text, TextFont, TextColor) {
