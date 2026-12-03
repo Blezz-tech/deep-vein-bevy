@@ -41,8 +41,8 @@
 ## Первый запуск
 
 1. Поставьте devenv и direnv (NixOS):
-   `environment.systemPackages = with pkgs; [ devenv direnv ];`,
-   затем `sudo nixos-rebuild switch` (в nixpkgs 26.11 — devenv 2.4.0).
+   `environment.systemPackages = with pkgs; [ devenv direnv ];`
+   (в nixpkgs 26.11 — devenv 2.4.0).
 2. В корне репозитория: `direnv allow` — shell включится сам при каждом `cd`
    (`.envrc` уже лежит в корне). Без direnv: `devenv shell`.
 3. При первом запуске devenv создаст `devenv.lock` — закоммитьте его.
