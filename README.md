@@ -18,10 +18,10 @@ cargo run --locked --release -p deep-vein-bevy
 # или ./run-native.sh — то же самое
 ```
 
-На Ubuntu/Debian для сборки нужны:
+На Ubuntu/Debian для сборки нужны (только Wayland, без X11):
 
 ```sh
-sudo apt-get install build-essential pkg-config libx11-dev libxkbcommon-dev libudev-dev libasound2-dev
+sudo apt-get install build-essential pkg-config libwayland-dev libxkbcommon-dev libudev-dev libasound2-dev
 ```
 
 ### Веб-версия (то же Rust-ядро в WASM + Canvas/React)
@@ -107,5 +107,5 @@ python3 -m unittest discover -s tests -v
 
 - Rust stable через rustup (см. `rust-toolchain.toml`; lockfile требует
   современный тулчейн).
-- Натив: видеодрайвер с Vulkan; Linux использует X11/XWayland.
+- Натив: видеодрайвер с Vulkan; только Wayland (без X11/XWayland).
 - Веб: Node 22, Python 3.11+ (только стандартная библиотека).

@@ -5,5 +5,5 @@
 мешем) и HUD. Никаких собственных правил игры здесь нет.
 
 Запуск: `cargo run --locked --release -p deep-vein-bevy` (или `./run-native.sh`
-из корня). Требования: Vulkan, на Linux — X11/XWayland и dev-пакеты из
-корневого README.
+из корня). Требования: Vulkan и Wayland-сессия (X11/XWayland не поддерживаются);
+dev-пакеты — см. корневой README.
