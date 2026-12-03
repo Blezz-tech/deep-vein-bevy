@@ -344,7 +344,7 @@ export class Game {
   private touchend = (e: TouchEvent) => {
     e.preventDefault();
     const ids = new Set(Array.from(e.touches).map((q) => q.identifier));
-    if (this.tch.pinchD > 0 && !Array.from(e.touches).some((q) => ids.has(this.tch.id)) && e.touches.length < 2) { this.tch.pinchD = 0; return; }
+    if (this.tch.pinchD > 0 && !Array.from(e.touches).some(() => ids.has(this.tch.id)) && e.touches.length < 2) { this.tch.pinchD = 0; return; }
     const t = Array.from(e.changedTouches).find((q) => q.identifier === this.tch.id);
     this.tch.timer && clearTimeout(this.tch.timer);
     if (!t || this.tch.id === -1) { if (e.touches.length === 0) this.touchActive = false; return; }

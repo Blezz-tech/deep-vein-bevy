@@ -1,10 +1,32 @@
 #!/usr/bin/env bash
-# Сборка Rust-ядра симуляции в WASM и упаковка в src/dvl/wasmData.ts (base64).
-# Запускать после изменений в deep-vein/sim:  bash scripts/build-wasm.sh
+# Build the deterministic sim core (crates/sim) to wasm32 and embed it into the
+# web shell as base64. Run after any change in crates/sim:
+#   ./scripts/build-sim-wasm.sh
+# Then rebuild the web app:  npm run build --prefix web
+#
+# The sim exposes a plain C ABI without imports, so no wasm-bindgen step is
+# needed: the single .wasm file is loaded directly by web/src/dvl/wasm.ts.
 set -euo pipefail
-cd "$(dirname "$0")/.."
-( cd deep-vein && cargo build --release -p deep-vein-sim --target wasm32-unknown-unknown --lib )
-WASM=deep-vein/target/wasm32-unknown-unknown/release/deep_vein_sim.wasm
-B64=$(base64 -w0 "$WASM")
-printf '// АВТОГЕНЕРАЦИЯ: scripts/build-wasm.sh (Rust-ядро deep-vein/sim → wasm32-unknown-unknown).\nexport const WASM_BASE64 = "%s";\n' "$B64" > src/dvl/wasmData.ts
-echo "OK: $(stat -c%s "$WASM") байт wasm → src/dvl/wasmData.ts"
+cd "${0%/*}/.."
+
+for tool in cargo base64; do
+  command -v "$tool" >/dev/null || { echo "Required tool not found: $tool" >&2; exit 1; }
+done
+
+cargo build --locked --release -p deep-vein-sim --target wasm32-unknown-unknown --lib
+
+WASM="${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/release/deep_vein_sim.wasm"
+[ -f "$WASM" ] || { echo "Expected output not found: $WASM" >&2; exit 1; }
+
+OUT="web/src/dvl/wasmData.ts"
+tmp="$(mktemp web/src/dvl/.wasmData-XXXXXX.ts)"
+trap 'rm -f "$tmp"' EXIT
+{
+  printf '// АВТОГЕНЕРАЦИЯ: scripts/build-sim-wasm.sh (Rust-ядро crates/sim → wasm32-unknown-unknown).\n'
+  printf 'export const WASM_BASE64 = "'
+  base64 -w0 "$WASM"
+  printf '";\n'
+} > "$tmp"
+mv "$tmp" "$OUT"
+trap - EXIT
+echo "OK: $(wc -c < "$WASM") bytes wasm → $OUT"

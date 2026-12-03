@@ -3,7 +3,7 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  native:
+  rust:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
@@ -19,7 +19,8 @@ jobs:
       - run: cargo check --locked --all-targets
       - run: cargo test --locked
       - run: cargo clippy --locked --all-targets
-      - run: cargo build --locked --release
+      - run: cargo run --locked --release -p deep-vein-sim --bin headless -- 900
+      - run: cargo build --locked --release -p deep-vein-bevy
   web:
     runs-on: ubuntu-latest
     steps:
@@ -28,14 +29,20 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python3 -m unittest discover -s tests -v
-      - run: cargo check --locked --target wasm32-unknown-unknown
-      - run: cargo install wasm-bindgen-cli --version "$(python3 -c 'import tomllib; print(next(p["version"] for p in tomllib.load(open("Cargo.lock", "rb"))["package"] if p["name"] == "wasm-bindgen"))')" --locked
-      - run: ./build-wasm.sh
+      - run: ./scripts/build-sim-wasm.sh
+      - run: npm ci --prefix web --ignore-scripts --no-audit --no-fund
+      - run: npm run typecheck --prefix web
+      - run: npm run build --prefix web
       - uses: actions/upload-artifact@v4
         with:
           name: deep-vein-web
-          path: web/
+          path: web/dist/

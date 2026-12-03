@@ -8,7 +8,7 @@ import re
 import socketserver
 from urllib.parse import unquote, urlsplit
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent / "dist"
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
         ".wasm": "application/wasm", ".bin": "application/octet-stream",
         ".css": "text/css; charset=utf-8", ".json": "application/json",
@@ -68,7 +68,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def _send(self, head_only):
         full = self._resolve()
         if full is None:
-            self.send_error(404, "Not found. Build the web version with ./build-wasm.sh first.")
+            self.send_error(404, "Not found. Build the web version with `npm run build` in web/ first.")
             return
         ext = full.suffix.lower()
         compressed = Path(str(full) + ".gz")
@@ -129,6 +129,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("port", nargs="?", type=int, default=os.environ.get("PORT", 8080))
     args = parser.parse_args()
+    if not (ROOT / "index.html").is_file():
+        parser.error(f"web build not found in {ROOT}; run `npm run build` in web/ first")
     host = os.environ.get("HOST", "0.0.0.0")
     with Server((host, args.port), Handler) as server:
         print(f"Deep Vein Logistics: http://{host}:{args.port}/ (root: {ROOT})", flush=True)
