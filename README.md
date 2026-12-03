@@ -13,9 +13,8 @@
 ## Требования
 
 - NixOS (или Nix с включёнными flakes) — единственный поддерживаемый путь
-  сборки и запуска. Ничего ставить вручную не надо, кроме devenv и direnv:
-  `devenv shell` выдаёт Rust с wasm-целью, Node и Python, а `nix build` —
-  готовые пакеты.
+  сборки и запуска. Ничего ставить вручную не надо: `nix develop` выдаёт Rust
+  с wasm-целью, Node и Python, а `nix build` — готовые пакеты.
 - Нативная версия: Wayland-сессия и видеодрайвер с Vulkan. X11/XWayland
   не поддерживаются.
 
@@ -26,19 +25,19 @@ nix run .#      # собрать и запустить нативную игру
 nix run .#web   # собрать и раздать веб-версию: http://localhost:4173/
 ```
 
-При первом запуске Nix создаст `flake.lock`, а devenv — `devenv.lock`:
-закоммитьте оба, они пинят версии всех зависимостей.
+При первом запуске Nix создаст `flake.lock` — закоммитьте его: он пинит версии
+всех зависимостей.
 
 ## Разработка
 
 ```sh
-devenv shell     # shell со всем тулчейном
+nix develop     # shell со всем тулчейном
 ```
 
-С `direnv` shell включается сам: в корне уже лежит `.envrc`
-(`devenv direnvrc`), достаточно один раз выполнить `direnv allow`.
+С `direnv` shell включается сам: в корне уже лежит `.envrc` (`use flake`),
+достаточно один раз выполнить `direnv allow`.
 
-Все команды ниже — внутри `devenv shell`.
+Все команды ниже — внутри `nix develop`.
 
 ### Нативная версия (Rust + Bevy 0.20, Vulkan)
 
@@ -90,8 +89,7 @@ assert'ы (база ИИ построена, производство работ
 ## Архитектура
 
 ```text
-devenv.nix/yaml  devenv-окружение: shell, тулчейн, проверки, dev-сервер.
-flake.nix, nix/  Nix-слой: нативный и веб-пакеты, NixOS-модуль.
+flake.nix, nix/  Nix-слой: devShell, нативный и веб-пакеты, NixOS-модуль.
 crates/sim/    Детерминированное ядро: правила, карта 128×128, свет, ЛЭП
                (petgraph), конвейеры, производство, ИИ. Без движка.
                Тик 60 Гц, команды и JSON-снапшоты, C-ABI для WASM,
@@ -115,13 +113,7 @@ docs/design/   Целевой дизайн-документ (GDD), редакц�
 
 ## Проверки
 
-Внутри `devenv shell` — одной командой:
-
-```sh
-devenv tasks run check
-```
-
-Она же по частям (и то, что она выполняет):
+Внутри `nix develop`:
 
 ```sh
 cargo check --locked --all-targets
@@ -140,9 +132,9 @@ nix build .#deep-vein-logistics
 nix build .#web
 ```
 
-Те же шаги выполняет CI (`.github/workflows/check.yml`): ставит Nix и devenv,
-прогоняет `devenv tasks run check`, собирает нативный пакет и публикует
-`web/dist/` как артефакт.
+Те же шаги выполняет CI (`.github/workflows/check.yml`): одна Nix-задача
+ставит Nix, собирает нативный пакет, прогоняет Rust/веб/Python-проверки внутри
+devShell и публикует `web/dist/` как артефакт.
 
 ## Системная установка (NixOS)
 

@@ -18,7 +18,6 @@ let
       !(builtins.elem base [
         "web" "shots" "target" "node_modules" "result" ".git"
         "flake.nix" "flake.lock"
-        "devenv.nix" "devenv.yaml" "devenv.lock" ".envrc" ".devenv"
       ]);
   };
 

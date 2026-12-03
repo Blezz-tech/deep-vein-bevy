@@ -3,7 +3,7 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
-    # Тулчейн с целью wasm32-unknown-unknown — для веб-пакета (nix/web.nix).
+    # Тулчейн с целью wasm32-unknown-unknown — для devShell и веб-пакета.
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -72,9 +72,45 @@
           };
         });
 
-      # Среды разработки здесь больше нет: shell, тулчейн и проверки описывает
-      # devenv (см. devenv.nix, devenv.yaml, nix/README.md). Флейк отвечает
-      # только за воспроизводимые сборки: пакеты, приложения и NixOS-модуль.
+      devShells = forAllSystems (system:
+        let
+          pkgs = pkgsFor system;
+          rustToolchain = toolchainFor pkgs;
+        in
+        {
+          default = pkgs.mkShell {
+            name = "deep-vein-dev";
+            packages = with pkgs; [
+              rustToolchain
+              rust-analyzer
+              pkg-config
+              nodejs
+              python3
+              # Запуск нативного клиента прямо из shell (Wayland-only, без X11):
+              alsa-lib
+              udev
+              vulkan-loader
+              libGL
+              libxkbcommon
+              wayland
+            ];
+
+            # bevy/wgpu грузят Vulkan, GL и Wayland динамически.
+            LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (with pkgs; [
+              vulkan-loader libGL libxkbcommon wayland alsa-lib udev
+            ]);
+            RUST_SRC_PATH = "${rustToolchain}/lib/rustlib/src/rust/library";
+
+            shellHook = ''
+              echo "Deep Vein Logistics — dev shell (NixOS, Wayland-only)"
+              echo "  ./run-native.sh               нативный клиент через cargo"
+              echo "  ./scripts/build-sim-wasm.sh   ядро -> WASM для веб-версии"
+              echo "  npm run build --prefix web    сборка веба в web/dist"
+              rustc --version
+            '';
+          };
+        });
+
       formatter = forAllSystems (system: (pkgsFor system).nixfmt);
     };
 }
