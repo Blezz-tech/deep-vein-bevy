@@ -14,7 +14,7 @@
 
 - NixOS (или Nix с включёнными flakes) — единственный поддерживаемый путь
   сборки и запуска. Ничего ставить вручную не надо: `nix develop` выдаёт Rust
-  с wasm-целью, Node и Python, а `nix build` — готовые пакеты.
+  с Wayland/Vulkan-библиотеками, а `nix build` — готовый пакет.
 - Нативная версия: Wayland-сессия и видеодрайвер с Vulkan. X11/XWayland
   не поддерживаются.
 
@@ -22,7 +22,6 @@
 
 ```sh
 nix run .#      # собрать и запустить нативную игру (Bevy + Vulkan, Wayland-only)
-nix run .#web   # собрать и раздать веб-версию: http://localhost:4173/
 ```
 
 `flake.lock` уже закоммичен: он пинит версии всех зависимостей.
@@ -53,18 +52,6 @@ nix develop     # shell со всем тулчейном
 пересборки после правок — секунды. Для максимума FPS:
 `DVL_RELEASE=1 ./run-native.sh`.
 
-### Веб-версия (то же Rust-ядро в WASM + Canvas/React)
-
-```sh
-./scripts/build-sim-wasm.sh   # после изменений в crates/sim
-npm ci --prefix web --ignore-scripts --no-audit --no-fund
-npm run build --prefix web
-python3 web/serve.py 4173
-```
-
-Откройте `http://localhost:4173`. Сборка — один самодостаточный `index.html`
-(ядро симуляции вшито в base64).
-
 ### Headless-проверка правил (без графики)
 
 ```sh
@@ -89,34 +76,29 @@ assert'ы (база ИИ построена, производство работ
 | R / L / X | Поворот прожектора / фары / стоп |
 | Space / F / H | Пауза / скорость ×2 / к Ядру |
 
-Сенсорные: тап — действие, драг — камера/рамка, щипок — зум, долгое нажатие — ПКМ.
 Целевые биндинги дизайн-документа отличаются (см. раздел 07 и DEC-06);
 миграция запланирована, но не выполнена.
 
 ## Архитектура
 
 ```text
-flake.nix, nix/  Nix-слой: devShell, нативный и веб-пакеты, NixOS-модуль.
+flake.nix, nix/  Nix-слой: devShell, нативный пакет, NixOS-модуль.
 crates/sim/    Детерминированное ядро: правила, карта 128×128, свет, ЛЭП
                (petgraph), конвейеры, производство, ИИ. Без движка.
-               Тик 60 Гц, команды и JSON-снапшоты, C-ABI для WASM,
+               Тик 60 Гц, команды и JSON-снапшоты,
                headless-бинарник для проверок.
 crates/bevy/   Нативный клиент: Bevy 0.20 поверх того же ядра
                (ввод → команды, снапшот → рендер). Бинарник deep-vein-logistics.
-web/           Браузерный клиент: то же ядро в WASM + Canvas-рендер
-               и HUD на React. serve.py — сервер для dist/.
-scripts/       build-sim-wasm.sh — ядро → wasm32 → base64 в web/shell.
-tests/         Python-тесты сервера и сборочного скрипта (stdlib only).
 docs/design/   Целевой дизайн-документ (GDD), редакция 0.3.
 ```
 
-Одно ядро — один источник правил. Оболочки не дублируют логику: натив и веб
-выполняют один и тот же код симуляции.
+Одно ядро — один источник правил: клиент не дублирует логику и вызывает
+симуляцию напрямую через Rust API.
 
-Почему `crates/` — это стандартный Cargo workspace: ядро и клиенты — отдельные
+Почему `crates/` — это стандартный Cargo workspace: ядро и клиент — отдельные
 крейты с собственными зависимостями, но общим `Cargo.lock`. Сливать их в один
-крейт нельзя: ядро обязано оставаться без движка (GDD §08), чтобы один и тот же
-код выполнялся нативно и в WASM.
+крейт нельзя: ядро обязано оставаться без движка (GDD §08) — так правила
+отделены от представления и проверяются headless-прогоном.
 
 ## Проверки
 
@@ -127,23 +109,18 @@ cargo check --locked --all-targets
 cargo test --locked
 cargo clippy --locked --all-targets
 cargo run --locked --release -p deep-vein-sim --bin headless -- 900
-npm run typecheck --prefix web
-npm run build --prefix web
-python3 -m unittest discover -s tests -v
 ```
 
-Чистые Nix-сборки пакетов:
+Чистая Nix-сборка пакета:
 
 ```sh
 nix build .#deep-vein-logistics
-nix build .#web
 ```
 
 Те же шаги выполняет CI (`.github/workflows/check.yml`): одна Nix-задача
-ставит Nix, собирает нативный пакет, прогоняет Rust/веб/Python-проверки внутри
-devShell и публикует `web/dist/` как артефакт.
+ставит Nix, собирает нативный пакет и прогоняет Rust-проверки внутри devShell.
 
 ## Системная установка (NixOS)
 
-Через модуль из этого flake — игра, ярлык в меню и опциональный systemd-сервис
-веб-версии одной опцией. Подробности: [nix/README.md](nix/README.md).
+Через модуль из этого flake — игра и ярлык в меню одной опцией.
+Подробности: [nix/README.md](nix/README.md).
