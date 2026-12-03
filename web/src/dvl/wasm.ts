@@ -1,4 +1,4 @@
-// Мост к Rust-ядру симуляции (WASM, C-ABI без импортов). Вся игровая логика — в deep-vein/sim.
+// Мост к Rust-ядру симуляции (WASM, C-ABI без импортов). Вся игровая логика — в crates/sim.
 import { WASM_BASE64 } from './wasmData';
 
 interface Exports {

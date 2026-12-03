@@ -1,8 +1,0 @@
-# Local dependencies and generated output (this game only).
-node_modules/
-dist/
-target/
-.vite/
-*.tsbuildinfo
-*.log
-.DS_Store

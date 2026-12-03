@@ -365,7 +365,7 @@ function Menu({ diff, setDiff, scores, onStart }: { diff: number; setDiff: (d: n
         <div className="mt-2 text-[11px] text-zinc-500">Матч 20–40 минут · уничтожьте ядро врага на северо-востоке</div>
         <button onClick={() => setHelp(true)} className="mt-3 flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold hover:bg-white/10"><HelpCircle size={14} /> Управление</button>
         {scores.length > 0 && <div className="mt-4 w-full max-w-md rounded-xl border border-white/10 bg-white/[0.03] p-3"><div className="mb-1 flex items-center gap-1.5 text-xs font-bold text-amber-300"><Trophy size={13} /> Зал славы</div>{scores.slice(0, 5).map((sc, i) => <div key={i} className="flex justify-between py-0.5 text-xs"><span>{i + 1}. {sc.name} <span className="text-zinc-500">· {sc.win ? 'победа' : 'бой'} · {fmt(sc.time)}</span></span><b className="font-mono text-amber-200">{sc.score}</b></div>)}</div>}
-        <div className="mt-4 flex items-center gap-2 text-[10px] text-zinc-600"><Gauge size={12} /> Ядро симуляции — Rust (deep-vein/sim), в браузере выполняется как WASM</div>
+        <div className="mt-4 flex items-center gap-2 text-[10px] text-zinc-600"><Gauge size={12} /> Ядро симуляции — Rust (crates/sim), в браузере выполняется как WASM</div>
       </div>
       {help && <Help onClose={() => setHelp(false)} />}
     </div>
