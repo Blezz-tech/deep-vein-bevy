@@ -1,0 +1,3 @@
+for<'a, 'b, 'c, 'd, 'e> fn(bevy::bevy_ecs::system::Commands<'a, 'b>, bevy::bevy_ecs::change_detection::ResMut<'c, bevy::bevy_asset::Assets<Mesh>>, bevy::bevy_ecs::change_detection::ResMut<'d, bevy::bevy_asset::Assets<MeshMaterial2d<bevy::bevy_sprite::ColorMaterial>>>, bevy::bevy_ecs::change_detection::ResMut<'e, bevy::bevy_asset::Assets<bevy::bevy_image::Image>>) {setup}
+bevy::bevy_ecs::system::IntoSystem<<Func as Adapt<<S as bevy::bevy_ecs::system::IntoSystem<I, O, M>>::System>>::In, <Func as Adapt<<S as bevy::bevy_ecs::system::IntoSystem<I, O, M>>::System>>::Out, (bevy::bevy_ecs::system::IsAdapterSystemMarker, I, O, M)>
+bevy::bevy_ecs::system::IntoSystem<IA, OB, (bevy::bevy_ecs::system::IsPipeSystemMarker, OA, IB, MA, MB)>

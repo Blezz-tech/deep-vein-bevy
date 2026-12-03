@@ -1,0 +1,1 @@
+bevy::bevy_ecs::change_detection::ResMut<'_, bevy::bevy_asset::Assets<MeshMaterial2d<bevy::bevy_sprite::ColorMaterial>>>
