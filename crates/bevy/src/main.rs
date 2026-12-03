@@ -93,7 +93,7 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
     commands.spawn((Mesh2d(world.clone()), MeshMaterial2d(materials.add(ColorMaterial::from_color(Color::WHITE))), Transform::default(), NoFrustumCulling));
     let hud_font = fonts.add(bevy::text::Font::from_bytes(HUD_FONT.to_vec()));
     let hud = commands.spawn((
-        Text::new(""), TextFont { font: hud_font, font_size: bevy::text::FontSize::Px(15.0), ..default() }, TextColor(Color::srgb(0.95, 0.9, 0.8)),
+        Text::new(""), TextFont { font: bevy::text::FontSource::Handle(hud_font), font_size: bevy::text::FontSize::Px(15.0), ..default() }, TextColor(Color::srgb(0.95, 0.9, 0.8)),
         Node { position_type: PositionType::Absolute, top: Val::Px(8.0), left: Val::Px(10.0), ..default() },
     )).id();
     commands.insert_resource(Handles { world, map, hud });
