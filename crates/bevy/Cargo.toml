@@ -11,8 +11,9 @@ path = "src/main.rs"
 
 [dependencies]
 deep-vein-sim = { path = "../sim" }
-bevy = { version = "0.15", default-features = false, features = [
-    "bevy_winit", "bevy_render", "bevy_core_pipeline", "bevy_sprite", "bevy_text", "bevy_ui",
+bevy = { version = "0.20", default-features = false, features = [
+    "bevy_winit", "bevy_render", "bevy_core_pipeline", "bevy_sprite", "bevy_sprite_render",
+    "bevy_text", "bevy_ui", "bevy_ui_render",
     "bevy_asset", "bevy_window", "default_font", "tonemapping_luts", "multi_threaded",
     # Wayland-only: бэкенд winit без X11.
     "wayland",

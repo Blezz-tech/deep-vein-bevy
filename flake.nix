@@ -2,7 +2,7 @@
   description = "Deep Vein Logistics / Глубинная жила — подземная фабрика-RTS (Rust + Bevy, Wayland-only)";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     # Тулчейн с целью wasm32-unknown-unknown — для devShell и веб-пакета.
     rust-overlay = {
       url = "github:oxalica/rust-overlay";

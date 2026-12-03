@@ -108,6 +108,13 @@ docs/design/             GDD 0.3 — целевой дизайн (не отчё�
   Rust/веб/Python-проверки внутри `nix develop`, артефакт `web/dist/`. Матрица
   Linux/Windows, rustup-toolchain action и `apt-get` удалены.
 - Доки переведены на Nix как единственный путь сборки.
+- Зависимости подняты до свежих: Bevy 0.15 → 0.20 (миграция клиента по
+  официальным гайдам: `bevy::mesh`, `bevy::sprite_render`,
+  `bevy::camera::visibility`, `MessageReader`, `single()`, `FontSize::Px`,
+  u32-резолюция; фичи `bevy_sprite_render` + `bevy_ui_render`), petgraph
+  0.6 → 0.8 (без правок кода — наш API не ломали), noise 0.9 и serde_json 1
+  уже были последними; npm — последние (Vite 8, TS 7 с правками tsconfig и
+  новым `vite-env.d.ts`); flake переведён на nixpkgs 26.11.
 
 Переходные шаги (выполнить на машине с Nix, здесь это недоступно):
 

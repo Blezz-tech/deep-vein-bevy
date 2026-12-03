@@ -6,7 +6,7 @@
 
 ## Состав
 
-- `../flake.nix` — точка входа: inputs (`nixpkgs/nixos-25.11`,
+- `../flake.nix` — точка входа: inputs (`nixpkgs/nixos-26.11`,
   `rust-overlay` для wasm-цели), пакеты, приложения, devShell.
 - `package.nix` — нативный клиент (`buildRustPackage`, Wayland-only):
   `nix build .#deep-vein-logistics`.
