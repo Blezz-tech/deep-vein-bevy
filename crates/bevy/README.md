@@ -8,3 +8,7 @@
 `cargo run --locked --release -p deep-vein-bevy` (то же делает `./run-native.sh`
 из корня). Бинарник называется `deep-vein-logistics`. Требования: Vulkan
 и Wayland-сессия (X11/XWayland не поддерживаются).
+
+Шрифт HUD (Fira Sans с кириллицей, OFL 1.1) лежит в `assets/fonts/` и вшит
+в бинарник через `include_bytes!`: дефолтный шрифт Bevy 0.20 кириллицы
+не имеет. Камера при старте центрируется на Ядре игрока.

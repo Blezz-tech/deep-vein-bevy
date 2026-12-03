@@ -23,6 +23,10 @@ const ITEM_COL: [[f32; 3]; 13] = [
     [0.98, 0.57, 0.24], [0.58, 0.64, 0.72], [0.20, 0.83, 0.60], [0.94, 0.27, 0.27], [0.98, 0.80, 0.08], [0.64, 0.90, 0.21], [0.96, 0.45, 0.71],
 ];
 
+// Шрифт HUD с кириллицей, вшит в бинарник: дефолтный шрифт Bevy 0.20 её не
+// имеет (вместо букв были □). Fira Sans Regular, OFL 1.1, mozilla/Fira.
+const HUD_FONT: &[u8] = include_bytes!("../assets/fonts/FiraSans-Regular.ttf");
+
 #[derive(Resource)]
 struct SimRes(Sim);
 #[derive(Resource)]
@@ -55,13 +59,17 @@ impl Quads {
 }
 
 fn main() {
+    // Камера стартует с Ядром игрока в центре (окно 1600x900, zoom 1),
+    // а не в фиксированной точке — иначе первый кадр смотрит в темноту.
+    let sim = Sim::new(1, 1);
+    let (ccx, ccy) = sim.core_pos(TEAM_PLAYER);
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window { title: "Deep Vein Logistics — Глубинная Жила".into(), resolution: (1600, 900).into(), ..default() }),
             ..default()
         }))
-        .insert_resource(SimRes(Sim::new(1, 1)))
-        .insert_resource(View2 { x: 16.0 * T, y: (MAP_H as f32 - 17.0) * T, zoom: 1.0 })
+        .insert_resource(SimRes(sim))
+        .insert_resource(View2 { x: ccx * T - 800.0, y: ccy * T - 450.0, zoom: 1.0 })
         .insert_resource(Mode { kind: 0, build: -1, sel_bld: 0, sel_unit: 0, drag: None, paused: false, mouse: (0.0, 0.0), over: false })
         .insert_resource(Snap { s: Value::Null, bytes: Vec::new(), t: 0.0, acc: 0.0, ui: 0.0 })
         .add_systems(Startup, setup)
@@ -69,7 +77,7 @@ fn main() {
         .run();
 }
 
-fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<ColorMaterial>>, mut images: ResMut<Assets<Image>>) {
+fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<ColorMaterial>>, mut images: ResMut<Assets<Image>>, mut fonts: ResMut<Assets<bevy::text::Font>>) {
     commands.spawn(Camera2d::default());
     let n = (MAP_W * MAP_H) as usize;
     let img = Image::new(
@@ -83,8 +91,9 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
     ));
     let world = meshes.add(Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default()));
     commands.spawn((Mesh2d(world.clone()), MeshMaterial2d(materials.add(ColorMaterial::from_color(Color::WHITE))), Transform::default(), NoFrustumCulling));
+    let hud_font = fonts.add(bevy::text::Font::from_bytes(HUD_FONT.to_vec()));
     let hud = commands.spawn((
-        Text::new(""), TextFont { font_size: bevy::text::FontSize::Px(15.0), ..default() }, TextColor(Color::srgb(0.95, 0.9, 0.8)),
+        Text::new(""), TextFont { font: hud_font, font_size: bevy::text::FontSize::Px(15.0), ..default() }, TextColor(Color::srgb(0.95, 0.9, 0.8)),
         Node { position_type: PositionType::Absolute, top: Val::Px(8.0), left: Val::Px(10.0), ..default() },
     )).id();
     commands.insert_resource(Handles { world, map, hud });
@@ -213,7 +222,7 @@ fn input_system(
     let Ok(win) = windows.single() else { return };
     let (vw, vh) = (win.width(), win.height());
     let dt = time.delta_secs();
-    if mode.over { if keys.just_pressed(KeyCode::KeyR) { *sim = SimRes(Sim::new((time.elapsed_secs() * 1000.0) as u32 + 1, 1)); mode.over = false; } return; }
+    if mode.over { if keys.just_pressed(KeyCode::KeyR) { *sim = SimRes(Sim::new((time.elapsed_secs() * 1000.0) as u32 + 1, 1)); let (cx, cy) = sim.0.core_pos(TEAM_PLAYER); view.x = cx * T - vw / view.zoom * 0.5; view.y = cy * T - vh / view.zoom * 0.5; mode.over = false; } return; }
     let sp = 900.0 / view.zoom;
     if keys.pressed(KeyCode::KeyW) || keys.pressed(KeyCode::ArrowUp) { view.y -= sp * dt; }
     if keys.pressed(KeyCode::KeyS) || keys.pressed(KeyCode::ArrowDown) { view.y += sp * dt; }
@@ -221,14 +230,17 @@ fn input_system(
     if keys.pressed(KeyCode::KeyD) || keys.pressed(KeyCode::ArrowRight) { view.x += sp * dt; }
     for ev in motion.read() { if mouse.pressed(MouseButton::Middle) { view.x -= ev.delta.x / view.zoom; view.y -= ev.delta.y / view.zoom; } }
     for ev in wheel.read() { let old = view.zoom; view.zoom = (view.zoom * if ev.y > 0.0 { 1.12 } else { 0.89 }).clamp(0.32, 2.4); let _ = old; }
-    view.x = view.x.clamp(-60.0, MAP_W as f32 * T - vw / view.zoom + 60.0);
-    view.y = view.y.clamp(-60.0, MAP_H as f32 * T - vh / view.zoom + 60.0);
+    // На далёком зуме видимая область шире карты — max ниже min быть не должен (clamp паникует).
+    let max_x = (MAP_W as f32 * T - vw / view.zoom + 60.0).max(-60.0);
+    let max_y = (MAP_H as f32 * T - vh / view.zoom + 60.0).max(-60.0);
+    view.x = view.x.clamp(-60.0, max_x);
+    view.y = view.y.clamp(-60.0, max_y);
     if let Some(c) = win.cursor_position() { mode.mouse = (view.x + (c.x - vw * 0.5) / view.zoom, view.y + (c.y - vh * 0.5) / view.zoom); }
     if let Ok(mut t) = cam.single_mut() { t.translation = Vec3::new(view.x, -view.y, 0.0); t.scale = Vec3::splat(view.zoom); }
     let (mx, my) = mode.mouse; let (tx, ty) = ((mx / T).floor() as i32, (my / T).floor() as i32);
 
     if keys.just_pressed(KeyCode::Space) { mode.paused = !mode.paused; }
-    if keys.just_pressed(KeyCode::KeyH) { let (cx, cy) = sim.0.core_pos(TEAM_PLAYER); view.x = cx * T; view.y = cy * T; }
+    if keys.just_pressed(KeyCode::KeyH) { let (cx, cy) = sim.0.core_pos(TEAM_PLAYER); view.x = cx * T - vw / view.zoom * 0.5; view.y = cy * T - vh / view.zoom * 0.5; }
     if keys.just_pressed(KeyCode::KeyB) { mode.kind = if mode.kind == 1 { 0 } else { 1 }; mode.build = -1; }
     if keys.just_pressed(KeyCode::KeyC) { mode.kind = if mode.kind == 2 { 0 } else { 2 }; mode.build = -1; }
     if keys.just_pressed(KeyCode::KeyV) { mode.kind = 3; mode.build = if sim.0.tech[1] >= 2 { 12 } else { 11 }; }
