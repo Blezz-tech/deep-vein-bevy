@@ -47,7 +47,7 @@ in
         type = types.package;
         default =
           if self ? packages && self.packages ? ${pkgs.stdenv.hostPlatform.system}
-          then self.packages.${pkgs.system}.web
+          then self.packages.${pkgs.stdenv.hostPlatform.system}.web
           else throw "Передайте programs.deep-vein-logistics.web.package вручную";
         defaultText = lib.literalExpression "deep-vein-logistics-web";
         description = "Каталог с собранной веб-версией (serve.py + dist/).";

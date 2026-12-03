@@ -116,9 +116,26 @@ docs/design/             GDD 0.3 — целевой дизайн (не отчё�
   уже были последними; npm — последние (Vite 8, TS 7 с правками tsconfig и
   новым `vite-env.d.ts`); flake переведён на nixpkgs 26.11.
 
+## После NixOS-pure: возврат с devenv на flake
+
+- Короткий эксперимент с devenv.sh (PR #9–#12) полностью откачен
+  revert-коммитами в main: devenv не прижился (зависание на `Validating lock`,
+  нечитаемые ошибки CI). Весь Nix-слой снова на flake: devShell, пакеты,
+  модуль — без devenv-файлов и упоминаний.
+- Попутно исправлено: `nix/package.nix` собирает бинарник явными фазами
+  (корневой Cargo.toml — виртуальный манифест, фазы buildRustPackage
+  по умолчанию на нём падают); пакеты flake используют тот же rust-overlay
+  тулчейн, что и devShell (nixpkgs rustc может отставать от MSRV);
+  в `nix/nixos-module.nix` система для веб-пакета приведена к виду
+  `pkgs.stdenv.hostPlatform.system`, как в условии выше.
+- Код впервые скомпилирован по-настоящему (`nix develop` + `cargo` 1.100):
+  клиент — фиксы под Bevy 0.20 (`Image.data` стал `Option`, `mut mesh`),
+  headless — плоский список юнитов в приказе `dig` (вложенный массив парсер
+  команд молча отбрасывал — не число, так не число).
+
 Переходные шаги (выполнить на машине с Nix, здесь это недоступно):
 
-1. `nix develop`, затем `cargo check` — допишет Wayland-подграф в `Cargo.lock`
-   (без этого красные любые Rust-сборки: `nix build`, CI). Закоммитить lock.
+1. ~~`nix develop`, затем `cargo check` — допишет Wayland-подграф в `Cargo.lock`~~ —
+   выполнено: все зависимости собрались под `--locked`, lock полон и валиден.
 2. `nix build .#web`, вписать правильный `npmDepsHash` из текста ошибки
    в `nix/web.nix`, раскомментировать шаг веб-пакета в CI. Закоммитить.

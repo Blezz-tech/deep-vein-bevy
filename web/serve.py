@@ -127,7 +127,7 @@ class Server(socketserver.ThreadingTCPServer):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("port", nargs="?", type=int, default=os.environ.get("PORT", 8080))
+    parser.add_argument("port", nargs="?", type=int, default=os.environ.get("PORT", 4173))
     args = parser.parse_args()
     if not (ROOT / "index.html").is_file():
         parser.error(f"web build not found in {ROOT}; run `npm run build` in web/ first")

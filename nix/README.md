@@ -7,9 +7,11 @@
 ## Состав
 
 - `../flake.nix` — точка входа: inputs (`nixpkgs/nixos-26.11`,
-  `rust-overlay` для wasm-цели), пакеты, приложения, devShell.
+  `rust-overlay`: тулчейн devShell и обоих пакетов), пакеты, приложения,
+  devShell.
 - `package.nix` — нативный клиент (`buildRustPackage`, Wayland-only):
-  `nix build .#deep-vein-logistics`.
+  `nix build .#deep-vein-logistics`. Фазы сборки явные, т.к. корневой
+  Cargo.toml — виртуальный манифест workspace.
 - `web.nix` — браузерная версия в две ступени: сначала чистый wasm-артефакт
   ядра (`simWasm`), затем `buildNpmPackage` вшивает его в `wasmData.ts` тем же
   форматом, что `scripts/build-sim-wasm.sh`, и запускает `npm run build`.
@@ -26,8 +28,8 @@
 ## Первый запуск
 
 1. `nix develop` — войти в shell (Rust + wasm-цель, Node, Python,
-   Wayland/Vulkan-библиотеки). При первом запуске Nix создаст `flake.lock` —
-   закоммитьте его: он пинит версии всех зависимостей.
+   Wayland/Vulkan-библиотеки). `flake.lock` уже закоммичен: он пинит версии
+   всех зависимостей.
 2. `nix run .#` — собрать и запустить нативную игру.
 3. `nix run .#web [порт]` — собрать и раздать веб-версию
    (по умолчанию `http://localhost:4173/`).
