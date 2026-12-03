@@ -30,6 +30,7 @@ rustPlatform.buildRustPackage {
       !(builtins.elem base [
         "web" "shots" "target" "node_modules" "result" ".git"
         "flake.nix" "flake.lock"
+        "devenv.nix" "devenv.yaml" "devenv.lock" ".envrc" ".devenv"
       ]);
   };
 
@@ -48,7 +49,7 @@ rustPlatform.buildRustPackage {
     wayland
   ];
 
-  # Тесты ядра гоняются в CI через devShell; в песочнице пакета они не нужны.
+  # Тесты ядра гоняются в CI через devenv tasks; в песочнице пакета они не нужны.
   doCheck = false;
 
   postInstall = ''

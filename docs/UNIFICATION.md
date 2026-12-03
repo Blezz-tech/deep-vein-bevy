@@ -104,9 +104,10 @@ docs/design/             GDD 0.3 — целевой дизайн (не отчё�
   X11-библиотеки. Детали — в `nix/README.md`.
 - Бинарник клиента переименован в `deep-vein-logistics` (`[[bin]]`, имя пакета
   `deep-vein-bevy` прежнее) — стабильное имя для пакета, модуля и `.desktop`.
-- CI переписан на Nix: установка Nix, `nix build .#deep-vein-logistics`, все
-  Rust/веб/Python-проверки внутри `nix develop`, артефакт `web/dist/`. Матрица
-  Linux/Windows, rustup-toolchain action и `apt-get` удалены.
+- CI переписан на Nix + devenv: установка Nix и devenv, все проверки одной
+  командой `devenv tasks run check`, `nix build .#deep-vein-logistics`,
+  артефакт `web/dist/`. Матрица Linux/Windows, rustup-toolchain action
+  и `apt-get` удалены.
 - Доки переведены на Nix как единственный путь сборки.
 - Зависимости подняты до свежих: Bevy 0.15 → 0.20 (миграция клиента по
   официальным гайдам: `bevy::mesh`, `bevy::sprite_render`,
@@ -118,7 +119,7 @@ docs/design/             GDD 0.3 — целевой дизайн (не отчё�
 
 Переходные шаги (выполнить на машине с Nix, здесь это недоступно):
 
-1. `nix develop`, затем `cargo check` — допишет Wayland-подграф в `Cargo.lock`
+1. `devenv shell`, затем `cargo check` — допишет Wayland-подграф в `Cargo.lock`
    (без этого красные любые Rust-сборки: `nix build`, CI). Закоммитить lock.
 2. `nix build .#web`, вписать правильный `npmDepsHash` из текста ошибки
    в `nix/web.nix`, раскомментировать шаг веб-пакета в CI. Закоммитить.
