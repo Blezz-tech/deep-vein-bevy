@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs';
+mkdirSync('shots', { recursive: true });
 import { chromium } from 'playwright';
 const browser = await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--use-gl=angle']});
 const page = await browser.newPage({viewport:{width:1440,height:820},deviceScaleFactor:1});

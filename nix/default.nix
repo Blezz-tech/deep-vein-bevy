@@ -11,7 +11,7 @@
 # Файл самодостаточен: подтягивает проект как локальный путь и собирает игру
 # из исходников. Если проект лежит в другом месте — поправьте `srcPath`.
 let
-  srcPath = /home/user/deep-vein-bevy;
+  srcPath = ../.;
 
   # Пакет нативной игры.
   deep-vein-logistics = pkgs.callPackage (srcPath + "/nix/package.nix") { };

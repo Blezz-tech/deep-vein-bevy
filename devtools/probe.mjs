@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs';
+mkdirSync('shots', { recursive: true });
 import { chromium, devices } from 'playwright';
 const browser = await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--use-gl=angle']});
 const ctx = await browser.newContext({viewport:{width:1180,height:820},deviceScaleFactor:2,hasTouch:true,isMobile:true,userAgent:devices['iPad Pro 11'].userAgent});

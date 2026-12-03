@@ -28,7 +28,12 @@
     // flake-utils.lib.eachDefaultSystem (system:
       let
         overlays = [ rust-overlay.overlays.default (final: prev: {
-          deep-vein-logistics = final.callPackage ./nix/package.nix { };
+          deep-vein-logistics = final.callPackage ./nix/package.nix {
+          rustPlatform = final.makeRustPlatform {
+            cargo = final.rust-bin.stable.latest.default;
+            rustc = final.rust-bin.stable.latest.default;
+          };
+        };
         }) ];
         pkgs = import nixpkgs { inherit system overlays; };
 
@@ -40,7 +45,9 @@
           extensions = [ "rustfmt" "clippy" "rust-src" ];
         };
 
-        web = pkgs.callPackage ./nix/web.nix { };
+        web = pkgs.callPackage ./nix/web.nix {
+          rustPlatform = pkgs.makeRustPlatform { cargo = rustToolchain; rustc = rustToolchain; };
+        };
 
         # Статический сервер с поддержкой Range/gzip — без него большой wasm
         # грузится одним куском и в браузере может оборваться.
@@ -48,7 +55,7 @@
           name = "deep-vein-serve";
           runtimeInputs = [ pkgs.python3 ];
           text = ''
-            exec python3 ${./web}/serve.py "''${1:-4173}"
+            exec python3 ${web}/serve.py "''${1:-4173}"
           '';
         };
       in

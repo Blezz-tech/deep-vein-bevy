@@ -116,7 +116,7 @@ pub fn shortcuts(
         }
     }
     if keys.just_pressed(KeyCode::Escape) {
-        ui.mode = UiMode::Select; ui.link_sources.clear(); ui.show_help = false; ui.show_tech = false;
+        ui.dragging = false; ui.mode = UiMode::Select; ui.link_sources.clear(); ui.show_help = false; ui.show_tech = false;
     }
 }
 
@@ -176,7 +176,12 @@ pub fn apply_pointer(game: &mut Game, ui: &mut UiState, frame: &PointerFrame, ov
     ui.mouse_tile = tile;
     ui.mouse_world = tile_pos;
 
+    if over_ui || ui.show_help || ui.show_tech {
+        if frame.left_just_released || frame.right_just_pressed { ui.dragging = false; }
+        return;
+    }
     if frame.right_just_pressed {
+        ui.dragging = false;
         if ui.mode != UiMode::Select || !ui.link_sources.is_empty() {
             ui.mode = UiMode::Select; ui.link_sources.clear(); return;
         }
@@ -190,7 +195,6 @@ pub fn apply_pointer(game: &mut Game, ui: &mut UiState, frame: &PointerFrame, ov
         }
         return;
     }
-    if over_ui { return; }
     let shift = frame.shift;
     let ctrl = frame.ctrl;
     if frame.left_just_pressed {
@@ -207,10 +211,11 @@ pub fn apply_pointer(game: &mut Game, ui: &mut UiState, frame: &PointerFrame, ov
             }
             UiMode::LinkTarget => {
                 if let Some(target) = game.building_at(tile.0, tile.1).map(|b| b.id) {
-                    if matches!(game.building(target).map(|b| b.kind), Some(BKind::Core | BKind::Storage | BKind::Smelter | BKind::Electronics | BKind::Ammo | BKind::Research | BKind::Turret)) {
-                        let sources = std::mem::take(&mut ui.link_sources);
-                        let _ = game.create_links(&sources, target);
-                        ui.mode = UiMode::Select;
+                    if matches!(game.building(target).map(|b| b.kind), Some(BKind::Core | BKind::Storage | BKind::Smelter | BKind::Generator | BKind::Electronics | BKind::Ammo | BKind::Research | BKind::Turret)) {
+                        match game.create_links(&ui.link_sources, target) {
+                            Ok(_) => { ui.link_sources.clear(); ui.mode = UiMode::Select; }
+                            Err(error) => ui.push_toast("ЛОГИСТИКА", &error),
+                        }
                     } else { ui.push_toast("ЛОГИСТИКА", "Приёмник не принимает ресурсы"); }
                 } else { ui.push_toast("ЛОГИСТИКА", "Кликните по зданию-приёмнику"); }
             }
@@ -260,5 +265,24 @@ pub fn apply_pointer(game: &mut Game, ui: &mut UiState, frame: &PointerFrame, ov
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn right_click_on_hud_does_not_demolish_world() {
+        let mut game = Game::new(12345);
+        let id = game.add_building(BKind::Lamp, 13, 36, true).unwrap();
+        let mut ui = UiState::default();
+        let frame = PointerFrame {
+            world: Vec2::new(13.0, 36.0) * TILE,
+            right_just_pressed: true,
+            ..default()
+        };
+        apply_pointer(&mut game, &mut ui, &frame, true);
+        assert!(game.building(id).is_some());
     }
 }

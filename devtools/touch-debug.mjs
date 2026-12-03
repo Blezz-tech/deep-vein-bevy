@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs';
+mkdirSync('shots', { recursive: true });
 // Пошаговая диагностика: что именно происходит с касанием на каждом шаге.
 import { chromium, devices } from 'playwright';
 

@@ -1,0 +1,12 @@
+/target/
+/web/pkg/
+/web/index.html
+/shots/
+/node_modules/
+/result
+/result-*
+__pycache__/
+*.py[cod]
+.DS_Store
+
+/web/.build-*/

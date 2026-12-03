@@ -92,6 +92,7 @@ fn main() {
         .add_plugins(EguiPlugin)
         .insert_resource(ClearColor(Color::srgb(0.012, 0.018, 0.022)))
         .insert_resource(Msaa::Off)
+        .insert_resource(Time::<Fixed>::from_hz(60.0))
         .insert_resource(Game::new(0xD33F_12A7))
         .init_resource::<UiState>()
         .init_resource::<visuals::Visuals>()
@@ -100,13 +101,13 @@ fn main() {
         .init_resource::<touch::TouchState>()
         .add_systems(Startup, setup_camera)
         .add_systems(Startup, visuals::setup_world.after(setup_camera))
-        .add_systems(Update, input::shortcuts)
-        .add_systems(Update, input::camera_control)
-        .add_systems(Update, simulation_step)
+        .add_systems(Update, input::shortcuts.before(touch::touch_control))
+        .add_systems(Update, input::camera_control.after(input::mouse_input))
+        .add_systems(FixedUpdate, simulation_step)
         .add_systems(Startup, css::startup_fit)
         .add_systems(Update, css::keep_fitted)
         .add_systems(Update, css::sync_ui_scale)
-        .add_systems(Update, input::mouse_input.before(ui::ui_system))
+        .add_systems(Update, input::mouse_input.after(touch::touch_control).before(ui::ui_system))
         .add_systems(Update, touch::touch_control.before(ui::ui_system))
         .add_systems(Update, visuals::sync_terrain)
         .add_systems(Update, visuals::cull_terrain)
@@ -129,7 +130,7 @@ fn setup_camera(mut commands: Commands, game: Res<Game>) {
     });
 }
 
-fn simulation_step(time: Res<Time>, mut game: ResMut<Game>) {
+fn simulation_step(time: Res<Time<Fixed>>, mut game: ResMut<Game>) {
     if !game.started || game.paused { return; }
     let dt = (time.delta_seconds() * game.speed).min(0.12);
     game.update(dt);

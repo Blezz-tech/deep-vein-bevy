@@ -409,6 +409,9 @@ impl Game {
         Ok(())
     }
     pub fn add_building(&mut self, kind: BKind, x: i32, y: i32, free: bool) -> Result<u32, String> {
+        // Free placement bypasses costs and technology, not memory/grid safety.
+        if !Self::inside(x, y) { return Err("Край сектора".into()); }
+        if self.building_at(x, y).is_some() { return Err("Клетка занята".into()); }
         if !free { self.can_place(kind, x, y)?; self.stock.spend(kind.def().cost); }
         if kind == BKind::Miner && self.tiles[Self::idx(x, y)].terrain == Terrain::Rock {
             self.tiles[Self::idx(x, y)].terrain = Terrain::Floor; self.tiles[Self::idx(x, y)].hard = 0;
@@ -437,7 +440,7 @@ impl Game {
     }
     pub fn designate_mine(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) -> Result<usize, String> {
         let (ax, bx) = (x0.min(x1), x0.max(x1)); let (ay, by) = (y0.min(y1), y0.max(y1));
-        if (bx - ax + 1) * (by - ay + 1) > 625 { return Err("Максимум 25×25 тайлов".into()); }
+        if i64::from(bx) - i64::from(ax) >= 25 || i64::from(by) - i64::from(ay) >= 25 { return Err("Максимум 25×25 тайлов".into()); }
         let mut count = 0; let mut blocked = 0;
         for y in ay..=by { for x in ax..=bx {
             if !Self::inside(x, y) { continue; }
@@ -513,6 +516,7 @@ impl Game {
         let b = self.building_at(x, y); b.is_none() || b.unwrap().kind == BKind::Core
     }
     pub fn find_path(&self, start: (i32, i32), goal: (i32, i32), dig: bool) -> Option<Vec<Vec2>> {
+        if !Self::inside(start.0, start.1) || !Self::inside(goal.0, goal.1) { return None; }
         if start == goal { return Some(vec![Vec2::new(start.0 as f32, start.1 as f32)]); }
         let total = (MW * MH) as usize; let mut came = vec![usize::MAX; total]; let mut score = vec![f32::INFINITY; total];
         let s = Self::idx(start.0, start.1); let g = Self::idx(goal.0, goal.1); let mut heap = BinaryHeap::new();
@@ -535,7 +539,7 @@ impl Game {
     }
     fn line_clear(&self, a: Vec2, b: Vec2) -> bool {
         let d = a.distance(b); let steps = (d * 4.0).ceil() as i32;
-        for s in 1..steps { let p = a.lerp(b, s as f32 / steps as f32); if !self.is_floor(p.x.round() as i32, p.y.round() as i32) { return false; } }
+        for s in 1..steps { let p = a.lerp(b, s as f32 / steps as f32); if !self.passable(p.x.round() as i32, p.y.round() as i32, false) { return false; } }
         true
     }
     fn smooth_path(&self, path: Vec<Vec2>) -> Vec<Vec2> {
@@ -551,7 +555,9 @@ impl Game {
     pub fn create_links(&mut self, sources: &[u32], target: u32) -> Result<usize, String> {
         if self.building(target).is_none() { return Err("Нет приёмника".into()); }
         let mut paths = vec![]; let mut total = 0.0;
+        let mut seen = HashSet::new();
         for src in sources {
+            if !seen.insert(*src) { continue; }
             let Some(b) = self.building(*src) else { continue };
             if *src == target || b.kind.def().outputs.is_empty() { continue; }
             let Some(raw) = self.find_path((b.x, b.y), (self.building(target).unwrap().x, self.building(target).unwrap().y), false) else { continue };
@@ -627,6 +633,7 @@ impl Game {
         }
         self.power_gen = 0.0; self.power_demand = 0.0;
         let mut net_list: Vec<(usize, PowerNet)> = nets.into_iter().collect();
+        net_list.sort_unstable_by_key(|(root, _)| *root);
         for (root, net) in net_list.iter_mut() {
             let wire: f32 = raw_edges.iter().filter(|(a,_,_)| uf.find(index(*a)) == *root).map(|(_,_,l)| *l).sum();
             let mut loss = (wire * 0.002).min(0.3); if self.has_tech(Tech::Power3) { loss *= 0.15; }
@@ -653,7 +660,7 @@ impl Game {
                 if b.fuel <= 0.0 && b.input[ResKind::Coal.index()] >= 1.0 && b.enabled { b.input[ResKind::Coal.index()] -= 1.0; b.fuel = 11.0; }
                 if was != (b.fuel > 0.0) { power_dirty = true; }
             }
-            if !b.enabled || b.tripped || !b.powered { b.working = false; continue; }
+            if !b.enabled || b.tripped || !b.powered { continue; }
             let rate = b.power_factor;
             match b.kind {
                 BKind::Miner => {
@@ -731,8 +738,8 @@ impl Game {
             ("Бастион", &[(ResKind::Steel, 18.0), (ResKind::Circuits, 4.0)][..], 300.0, 1.55, 34.0, 6.5, 0.8)
         } else { ("Странник", &[(ResKind::Iron, 25.0), (ResKind::Copper, 10.0)][..], 120.0, 2.5, 14.0, 5.5, 0.48) };
         if !self.stock.can(cost) { return Err(format!("{} — недостаточно ресурсов", name)); }
-        self.stock.spend(cost);
         let core = self.buildings.iter().find(|b| b.kind == BKind::Core).cloned().ok_or("Нет Ядра")?;
+        self.stock.spend(cost);
         let spot = [(1,0),(0,1),(-1,0),(0,-1),(1,1),(-1,1)].iter().map(|(dx,dy)| (core.x+dx,core.y+dy)).find(|(x,y)| self.is_floor(*x,*y) && self.building_at(*x,*y).is_none()).unwrap_or((core.x,core.y));
         self.units.push(PlayerUnit { id: self.next_id, kind: if mech { 1 } else { 0 }, pos: Vec2::new(spot.0 as f32, spot.1 as f32), path: vec![], hp, max_hp: hp, speed, damage, range, rate, fire_cd: 0.0, selected: false, angle: 0.0, lights_off: false, target: None });
         self.next_id += 1; self.flags[5] = true; self.notify("ЮНИТ ГОТОВ", name, MsgKind::Success); Ok(())
@@ -901,7 +908,7 @@ impl Game {
         else { 6 }
     }
     pub fn update(&mut self, dt: f32) {
-        if !self.started || self.paused || self.status != GameStatus::Playing { return; }
+        if !dt.is_finite() || dt <= 0.0 || !self.started || self.paused || self.status != GameStatus::Playing { return; }
         self.time += dt;
         self.update_mining(dt); self.update_production(dt); self.update_logistics(dt); self.update_research(dt); self.update_ai(dt); self.update_turrets(dt); self.update_units(dt); self.update_enemies(dt); self.update_effects(dt);
         self.light_timer += dt; self.power_timer += dt;

@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs';
+mkdirSync('shots', { recursive: true });
 import { chromium } from 'playwright';
 const url = process.argv[2] || 'http://127.0.0.1:4173/';
 const browser = await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--use-gl=angle']});

@@ -80,4 +80,75 @@ mod tests {
         assert_eq!(g.status, GameStatus::Won);
         assert!(g.units.iter().any(|u| u.id == id));
     }
+
+    #[test]
+    fn pathfinding_rejects_out_of_bounds_without_panicking() {
+        let g = started_game();
+        for point in [(-1, 0), (MW, MH), (i32::MAX, i32::MIN)] {
+            assert!(g.find_path(point, (12, 36), false).is_none());
+            assert!(g.find_path((12, 36), point, false).is_none());
+            assert!(g.find_path(point, point, false).is_none());
+        }
+    }
+
+    #[test]
+    fn free_placement_still_checks_bounds_and_occupancy() {
+        let mut g = started_game();
+        let before = g.buildings.len();
+        assert!(g.add_building(BKind::Miner, -1, 0, true).is_err());
+        assert!(g.add_building(BKind::Pole, MW, MH, true).is_err());
+        assert!(g.add_building(BKind::Pole, 12, 36, true).is_err());
+        assert_eq!(g.buildings.len(), before);
+    }
+
+    #[test]
+    fn oversized_mining_selection_is_safe() {
+        let mut g = started_game();
+        assert!(g.designate_mine(i32::MIN, i32::MIN, i32::MAX, i32::MAX).is_err());
+        assert!(g.designate_mine(0, 0, 26, 1).is_err());
+        assert!(g.designations.is_empty());
+    }
+
+    #[test]
+    fn duplicate_sources_do_not_charge_twice() {
+        let mut single = started_game();
+        let mut duplicate = started_game();
+        for g in [&mut single, &mut duplicate] {
+            g.add_building(BKind::Miner, 8, 34, true).unwrap();
+        }
+        let src = single.building_at(8, 34).unwrap().id;
+        let dst = single.building_at(12, 36).unwrap().id;
+        assert_eq!(single.create_links(&[src], dst).unwrap(), 1);
+        assert_eq!(duplicate.create_links(&[src, src], dst).unwrap(), 1);
+        assert_eq!(single.stock.get(ResKind::Iron), duplicate.stock.get(ResKind::Iron));
+        assert_eq!(duplicate.links.len(), 1);
+    }
+
+    #[test]
+    fn disabled_factory_preserves_paid_recipe() {
+        let mut g = started_game();
+        let id = g.add_building(BKind::Smelter, 13, 36, true).unwrap();
+        let b = g.building_mut(id).unwrap();
+        b.working = true;
+        b.progress = 2.0;
+        b.enabled = false;
+        g.update(0.05);
+        let b = g.building(id).unwrap();
+        assert!(b.working);
+        assert_eq!(b.progress, 2.0);
+        g.building_mut(id).unwrap().enabled = true;
+        g.recompute_power();
+        for _ in 0..60 { g.update(0.05); }
+        assert_eq!(g.building(id).unwrap().output[ResKind::Steel.index()], 1.0);
+    }
+
+    #[test]
+    fn invalid_delta_and_pause_do_not_advance_time() {
+        let mut g = started_game();
+        for dt in [f32::NAN, f32::INFINITY, -1.0, 0.0] { g.update(dt); }
+        assert_eq!(g.time, 0.0);
+        g.paused = true;
+        g.update(0.05);
+        assert_eq!(g.time, 0.0);
+    }
 }

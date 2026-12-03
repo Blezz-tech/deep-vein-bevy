@@ -71,9 +71,8 @@ rustPlatform.buildRustPackage {
 
   meta = with lib; {
     description = "Deep Vein Logistics — underground factory RTS (Bevy)";
-    homepage = "https://github.com/example/deep-vein-logistics";
-    license = licenses.mit;
+    homepage = "https://github.com/Blezz-tech/deep-vein-bevy";
     mainProgram = "deep-vein-logistics";
-    platforms = platforms.linux ++ platforms.darwin;
+    platforms = platforms.linux;
   };
 }
