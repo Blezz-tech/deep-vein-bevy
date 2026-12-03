@@ -116,7 +116,7 @@ fn sim_system(time: Res<Time>, mut sim: ResMut<SimRes>, mut snap: ResMut<Snap>, 
 /// Карта: текстура «тайл на пиксель» с породой, рудой и светом (тени считает ядро).
 fn map_system(snap: Res<Snap>, h: Res<Handles>, mut images: ResMut<Assets<Image>>) {
     if !snap.t.is_finite() || snap.bytes.is_empty() || snap.t > 0.0 { return; }
-    let Some(img) = images.get_mut(&h.map) else { return };
+    let Some(mut img) = images.get_mut(&h.map) else { return };
     let n = (MAP_W * MAP_H) as usize; let b = &snap.bytes;
     // Bevy 0.20: у Image.data тип Option<Vec<u8>> (картинка может жить только на GPU).
     let data = img.data.as_mut().expect("map texture must have CPU-side pixels");
