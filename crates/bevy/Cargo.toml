@@ -14,6 +14,9 @@ deep-vein-sim = { path = "../sim" }
 bevy = { version = "0.20", default-features = false, features = [
     "bevy_winit", "bevy_render", "bevy_core_pipeline", "bevy_sprite", "bevy_sprite_render",
     "bevy_text", "bevy_ui", "bevy_ui_render",
+    # Кликабельные кнопки (PR-C): виджеты + пикинг UI; UiPickingPlugin
+    # подключается сам через UiPlugin, UiWidgetsPlugins — через DefaultPlugins.
+    "bevy_ui_widgets", "bevy_picking", "ui_picking",
     "bevy_asset", "bevy_window", "default_font", "tonemapping_luts", "multi_threaded",
     # Бэкенд zstd (чистый Rust): tonemapping_luts тянет bevy_image/zstd,
     # а Bevy 0.20 требует явно выбрать zstd_rust или zstd_c.
