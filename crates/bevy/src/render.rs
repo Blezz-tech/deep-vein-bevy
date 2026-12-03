@@ -726,46 +726,129 @@ pub fn map_system(snap: Res<Snap>, h: Res<Handles>, mut images: ResMut<Assets<Im
     }
     let n = (MAP_W * MAP_H) as usize;
     let b = &snap.bytes;
+    // ── альбедо 1024×1024 (8×8 пикселей на тайл) — порт Renderer.updateTerrain ──
     {
         let Some(mut img) = images.get_mut(&h.map) else { return };
         // Bevy 0.20: у Image.data тип Option<Vec<u8>> (картинка может жить только на GPU).
-        let data = img.data.as_mut().expect("map texture must have CPU-side pixels");
-        for i in 0..n {
-            let ex = b[2 * n + i] != 0;
-            let l = b[3 * n + i] as f32 / 255.0;
-            let vis = l.max(if ex { 0.05 } else { 0.0 });
-            let r = b[i];
-            let o = b[n + i];
-            let hsh = ((i * 2654435761) >> 8) % 12;
-            let mut c = if !ex {
-                [0.0, 0.0, 0.0]
-            } else if r == FLOOR {
-                [0.25 + hsh as f32 * 0.004, 0.21 + hsh as f32 * 0.003, 0.17]
-            } else if r == SHALE {
-                [0.24, 0.21, 0.19]
-            } else if r == GRANITE {
-                [0.29, 0.30, 0.35]
-            } else {
-                [0.10, 0.08, 0.13]
-            };
-            if ex && o == ORE_LAVA {
-                c = [1.0, 0.45, 0.1];
-            } else if ex && o > 0 {
-                let oc = match o {
-                    ORE_IRON => [0.85, 0.45, 0.05],
-                    ORE_COAL => [0.05, 0.06, 0.08],
-                    ORE_COPPER => [0.95, 0.45, 0.1],
-                    ORE_CRYSTAL => [0.4, 0.9, 1.0],
-                    _ => [0.9, 0.92, 0.95],
-                };
-                if (i % 5) < 2 {
-                    c = oc;
+        let data: &mut [u8] = img.data.as_mut().expect("map texture must have CPU-side pixels");
+        let mw = MAP_W as usize;
+        let aw = mw * 8;
+        // Непрозрачная заливка прямоугольника.
+        let fill = |d: &mut [u8], rx: usize, ry: usize, w: usize, h: usize, c: (u8, u8, u8)| {
+            for yy in ry..ry + h {
+                for xx in rx..rx + w {
+                    let o = (yy * aw + xx) * 4;
+                    d[o] = c.0; d[o + 1] = c.1; d[o + 2] = c.2; d[o + 3] = 255;
                 }
             }
-            for k in 0..3 {
-                data[i * 4 + k] = (c[k] * vis * 255.0) as u8;
+        };
+        // Полупрозрачная заливка (эмуляция canvas fillStyle rgba поверх пикселя).
+        let shade = |d: &mut [u8], rx: usize, ry: usize, w: usize, h: usize, c: (u8, u8, u8), a: f32| {
+            for yy in ry..ry + h {
+                for xx in rx..rx + w {
+                    let o = (yy * aw + xx) * 4;
+                    d[o] = (c.0 as f32 * a + d[o] as f32 * (1.0 - a)) as u8;
+                    d[o + 1] = (c.1 as f32 * a + d[o + 1] as f32 * (1.0 - a)) as u8;
+                    d[o + 2] = (c.2 as f32 * a + d[o + 2] as f32 * (1.0 - a)) as u8;
+                }
             }
-            data[i * 4 + 3] = 255;
+        };
+        // ORE_COL из dvl_render.ts: ['', '#d97706', '#0f172a', '#f97316', '#67e8f9', '#e2e8f0', '#fb923c'].
+        const ORE_RGB: [(u8, u8, u8); 7] = [(0, 0, 0), (217, 119, 6), (15, 23, 42), (249, 115, 22), (103, 232, 249), (226, 232, 240), (251, 146, 60)];
+        for i in 0..n {
+            let x = i % mw;
+            let y = i / mw;
+            let px = x * 8;
+            let py = y * 8;
+            if b[2 * n + i] == 0 {
+                fill(data, px, py, 8, 8, (4, 5, 10));
+                continue;
+            }
+            let r = b[i];
+            let o = b[n + i];
+            // Порт Renderer.hash — шум текстуры (бит-в-бит с JS не нужен).
+            let mut hh = (x as i32).wrapping_mul(374761393).wrapping_add((y as i32).wrapping_mul(668265263));
+            hh = (hh ^ ((hh as u32 >> 13) as i32)).wrapping_mul(1274126177);
+            let nn = ((hh ^ ((hh as u32 >> 16) as i32)) as u32) % 1000;
+            if r == FLOOR {
+                if o == ORE_LAVA {
+                    fill(data, px, py, 8, 8, (234, 88, 12));
+                    fill(data, px + 2, py + 2, 3, 3, (253, 224, 71));
+                    fill(data, px + 5, py + 5, 2, 2, (154, 52, 18));
+                    continue;
+                }
+                let v = 44 + nn % 12;
+                fill(data, px, py, 8, 8, ((v + 12) as u8, (v + 4) as u8, (v - 4) as u8));
+                shade(data, px, py + 7, 8, 1, (0, 0, 0), 0.22);
+                shade(data, px + 7, py, 1, 8, (0, 0, 0), 0.22);
+                if nn > 900 {
+                    shade(data, px + (nn % 5) as usize, py + (nn % 4) as usize, 2, 2, (0, 0, 0), 0.25);
+                }
+                if o > 0 {
+                    let c = ORE_RGB[o as usize];
+                    fill(data, px + 1, py + 1, 3, 3, c);
+                    fill(data, px + 4, py + 4, 3, 2, c);
+                    fill(data, px + 2, py + 5, 2, 2, c);
+                }
+            } else {
+                let base = if r == SHALE {
+                    (58 + nn % 8, 51 + nn % 7, 45 + nn % 6)
+                } else if r == GRANITE {
+                    (70 + nn % 8, 73 + nn % 8, 84 + nn % 8)
+                } else {
+                    (26 + nn % 6, 20 + nn % 5, 34 + nn % 8)
+                };
+                fill(data, px, py, 8, 8, (base.0 as u8, base.1 as u8, base.2 as u8));
+                shade(data, px, py, 8, 1, (255, 255, 255), 0.07);
+                shade(data, px, py, 1, 8, (255, 255, 255), 0.07);
+                shade(data, px, py + 7, 8, 1, (0, 0, 0), 0.28);
+                shade(data, px + 7, py, 1, 8, (0, 0, 0), 0.28);
+                let below = if i + mw < n { b[i + mw] } else { SHALE };
+                if below == FLOOR {
+                    if r == OBSIDIAN {
+                        shade(data, px, py + 5, 8, 3, (148, 163, 184), 0.22);
+                    } else {
+                        shade(data, px, py + 5, 8, 3, (255, 255, 255), 0.16);
+                    }
+                }
+                if r == OBSIDIAN && nn > 820 {
+                    shade(data, px + (nn % 6) as usize, py + (nn % 5) as usize, 1, 1, (192, 132, 252), 0.5);
+                }
+                if o > 0 {
+                    let c = ORE_RGB[o as usize];
+                    fill(data, px + 1, py + 2, 2, 2, c);
+                    fill(data, px + 4, py + 1, 2, 2, c);
+                    fill(data, px + 3, py + 4, 2, 2, c);
+                    shade(data, px + 1, py + 2, 1, 1, (255, 255, 255), 0.35);
+                    shade(data, px + 4, py + 1, 1, 1, (255, 255, 255), 0.35);
+                }
+            }
+        }
+    }
+    // ── свет 256×256 (2×2 на тайл, linear-апскейл) — порт Renderer.updateLight ──
+    // Спрайт висит ПОВЕРХ мешей (в вебе drawImage света идёт после юнитов).
+    {
+        let Some(mut limg) = images.get_mut(&h.light) else { return };
+        let data: &mut [u8] = limg.data.as_mut().expect("light texture must have CPU-side pixels");
+        let mw = MAP_W as usize;
+        let lw = mw * 2;
+        for i in 0..n {
+            let l = b[3 * n + i] as f32 / 255.0;
+            let vis = l.max(if b[2 * n + i] != 0 { 0.045 } else { 0.0 });
+            let (r, g, bl, a) = (
+                (5.0 + 250.0 * l) as u8,
+                (7.0 + 205.0 * l) as u8,
+                (16.0 + 150.0 * l) as u8,
+                ((1.0 - vis) * 255.0) as u8,
+            );
+            let x = (i % mw) * 2;
+            let y = (i / mw) * 2;
+            for dy in 0..2 {
+                for dx in 0..2 {
+                    let o = ((y + dy) * lw + x + dx) * 4;
+                    data[o] = r; data[o + 1] = g; data[o + 2] = bl; data[o + 3] = a;
+                }
+            }
         }
     }
     // ── миникарта (порт drawMinimap): та же раскладка пикселей, масштаб 1:1 ──

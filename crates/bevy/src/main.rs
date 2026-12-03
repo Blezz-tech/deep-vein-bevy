@@ -37,7 +37,7 @@ struct Mode {
 #[derive(Resource)]
 struct Snap { s: Value, bytes: Vec<u8>, t: f32, acc: f32, ui: f32 }
 #[derive(Resource)]
-struct Handles { world: Handle<Mesh>, map: Handle<Image>, mini: Handle<Image>, font: Handle<bevy::text::Font> }
+struct Handles { world: Handle<Mesh>, map: Handle<Image>, light: Handle<Image>, mini: Handle<Image>, font: Handle<bevy::text::Font> }
 
 fn main() {
     // Камера стартует с Ядром игрока в центре (окно 1600x900, zoom 1),
@@ -66,12 +66,24 @@ fn main() {
 fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<ColorMaterial>>, mut images: ResMut<Assets<Image>>, mut fonts: ResMut<Assets<bevy::text::Font>>) {
     commands.spawn(Camera2d::default());
     let n = (MAP_W * MAP_H) as usize;
+    let aw = MAP_W as u32 * 8;
     let mut img = Image::new(
-        Extent3d { width: MAP_W as u32, height: MAP_H as u32, depth_or_array_layers: 1 },
-        TextureDimension::D2, vec![0u8; n * 4], TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default(),
+        Extent3d { width: aw, height: aw, depth_or_array_layers: 1 },
+        TextureDimension::D2, vec![0u8; (aw * aw) as usize * 4], TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default(),
     );
     img.sampler = ImageSampler::nearest();
     let map = images.add(img);
+    let lw = MAP_W as u32 * 2;
+    let mut light_img = Image::new(
+        Extent3d { width: lw, height: lw, depth_or_array_layers: 1 },
+        TextureDimension::D2, vec![0u8; (lw * lw) as usize * 4], TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default(),
+    );
+    light_img.sampler = ImageSampler::linear();
+    let light = images.add(light_img);
+    commands.spawn((
+        Sprite { image: light.clone(), custom_size: Some(Vec2::new(MAP_W as f32 * T, MAP_H as f32 * T)), ..default() },
+        Transform::from_xyz(MAP_W as f32 * T * 0.5, -(MAP_H as f32 * T) * 0.5, 5.0),
+    ));
     commands.spawn((
         Sprite { image: map.clone(), custom_size: Some(Vec2::new(MAP_W as f32 * T, MAP_H as f32 * T)), ..default() },
         Transform::from_xyz(MAP_W as f32 * T * 0.5, -(MAP_H as f32 * T) * 0.5, -10.0),
@@ -85,7 +97,7 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
     mini_img.sampler = ImageSampler::nearest();
     let mini = images.add(mini_img);
     let hud_font = fonts.add(bevy::text::Font::from_bytes(HUD_FONT.to_vec()));
-    commands.insert_resource(Handles { world, map, mini: mini.clone(), font: hud_font.clone() });
+    commands.insert_resource(Handles { world, map, light, mini: mini.clone(), font: hud_font.clone() });
     ui::spawn_ui(&mut commands, hud_font, mini);
 }
 
