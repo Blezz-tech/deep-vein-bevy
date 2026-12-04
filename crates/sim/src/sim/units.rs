@@ -19,7 +19,7 @@ impl Sim {
         id
     }
 
-    fn free_spot_at(&self, cx: f32, cy: f32, r0: f32) -> (f32, f32) {
+    pub(crate) fn free_spot_at(&self, cx: f32, cy: f32, r0: f32) -> (f32, f32) {
         for r in 0..8 {
             for a in 0..10 {
                 let ang = a as f32 / 10.0 * std::f32::consts::TAU + r as f32 * 0.7;
@@ -31,9 +31,9 @@ impl Sim {
         (cx, cy)
     }
 
-    fn free_spot(&self, team: u8, r: f32) -> (f32, f32) { let (x, y) = self.core_pos(team); self.free_spot_at(x, y, r) }
+    pub(crate) fn free_spot(&self, team: u8, r: f32) -> (f32, f32) { let (x, y) = self.core_pos(team); self.free_spot_at(x, y, r) }
 
-    fn hurt_unit(&mut self, id: u32, dmg: f32, by: u8) {
+    pub(crate) fn hurt_unit(&mut self, id: u32, dmg: f32, by: u8) {
         let dead = match self.units.get_mut(&id) { Some(u) if !u.dead => { u.hp -= dmg; u.hp <= 0.0 } _ => false };
         if dead {
             if let Some(u) = self.units.remove(&id) {
@@ -46,7 +46,7 @@ impl Sim {
         }
     }
 
-    fn units_tick(&mut self, dt: f32) {
+    pub(crate) fn units_tick(&mut self, dt: f32) {
         let ids: Vec<u32> = self.units.keys().copied().collect();
         for id in ids {
             if let Some(mut u) = self.units.remove(&id) {
@@ -76,7 +76,7 @@ impl Sim {
         }
     }
 
-    fn step_unit(&mut self, u: &mut Unit, dt: f32) {
+    pub(crate) fn step_unit(&mut self, u: &mut Unit, dt: f32) {
         let d = udef(u.kind);
         u.cd -= dt; u.think -= dt;
         if u.think <= 0.0 { u.think = 0.25 + self.rng.range(0.0, 0.12); self.think_unit(u); }
@@ -168,7 +168,7 @@ impl Sim {
         }
     }
 
-    fn move_unit(&mut self, u: &mut Unit, dt: f32) {
+    pub(crate) fn move_unit(&mut self, u: &mut Unit, dt: f32) {
         if !u.has_goal { return; }
         let d = udef(u.kind);
         let (gx, gy) = u.goal;
@@ -221,7 +221,7 @@ impl Sim {
         if d.burn > 0.0 { u.fuel = (u.fuel - d.burn * step).max(0.0); }
     }
 
-    fn think_unit(&mut self, u: &mut Unit) {
+    pub(crate) fn think_unit(&mut self, u: &mut Unit) {
         if u.kind == U::Droid { self.think_droid(u); return; }
         let d = udef(u.kind);
         let blind = u.kind == U::Crawler;
@@ -257,7 +257,7 @@ impl Sim {
         }
     }
 
-    fn think_droid(&mut self, u: &mut Unit) {
+    pub(crate) fn think_droid(&mut self, u: &mut Unit) {
         let mark = if u.team == TEAM_ENEMY { 2 } else { 1 };
         let granite = self.tech_of(u.team)[0] >= 2;
         let (ux, uy) = (u.x.floor() as i32, u.y.floor() as i32);

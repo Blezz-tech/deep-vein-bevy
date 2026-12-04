@@ -4,7 +4,7 @@ use crate::defs::*;
 use crate::map::{idx};
 
 impl Sim {
-    fn step_building(&mut self, b: &mut Building, dt: f32) {
+    pub(crate) fn step_building(&mut self, b: &mut Building, dt: f32) {
         let d = bdef(b.kind);
         let eff = b.eff;
         let tech = self.tech_of(b.team);
@@ -96,7 +96,7 @@ impl Sim {
         let _ = d;
     }
 
-    fn wants(&self, b: &Building) -> Vec<Item> {
+    pub(crate) fn wants(&self, b: &Building) -> Vec<Item> {
         let mut v: Vec<Item> = Vec::new();
         match b.kind {
             B::Turret | B::Flamer => v.push(Item::Ammo),
@@ -120,11 +120,11 @@ impl Sim {
     #[allow(dead_code)]
 
     #[allow(dead_code)]
-    fn accepts(&self, b: &Building, it: Item) -> bool {
+    pub(crate) fn accepts(&self, b: &Building, it: Item) -> bool {
         match b.kind { B::Core | B::Storage => true, _ => self.wants(b).contains(&it) }
     }
 
-    fn turret_step(&mut self, b: &mut Building, dt: f32) {
+    pub(crate) fn turret_step(&mut self, b: &mut Building, dt: f32) {
         b.cd -= dt;
         if b.eff < 0.3 || b.ammo < 1.0 { return; }
         let flamer = b.kind == B::Flamer;

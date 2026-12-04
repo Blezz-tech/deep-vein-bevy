@@ -4,7 +4,7 @@ use crate::defs::*;
 use crate::map::{idx, inside};
 
 impl Sim {
-    fn cave_in(&mut self, cx: f32, cy: f32) {
+    pub(crate) fn cave_in(&mut self, cx: f32, cy: f32) {
         for y in (cy as i32 - 4)..=(cy as i32 + 4) { for x in (cx as i32 - 4)..=(cx as i32 + 4) {
             if !inside(x, y) { continue; }
             let i = idx(x, y);
@@ -18,12 +18,12 @@ impl Sim {
         self.toasts.push("Обрушение свода! Реактор взорвался".into());
     }
 
-    fn hurt_building(&mut self, id: u32, dmg: f32, by: u8) {
+    pub(crate) fn hurt_building(&mut self, id: u32, dmg: f32, by: u8) {
         let dead = match self.buildings.get_mut(&id) { Some(b) if !b.dead => { b.hp -= dmg; b.hp <= 0.0 } _ => false };
         if dead { self.remove_building(id, true, by); }
     }
 
-    fn explode(&mut self, x: f32, y: f32, r: f32, dmg: f32, by: u8) {
+    pub(crate) fn explode(&mut self, x: f32, y: f32, r: f32, dmg: f32, by: u8) {
         self.events.push(vec![1.0, x, y, r]);
         self.flashes.push((x, y, r * 1.6, 0.35));
         let ids: Vec<u32> = self.units.values().filter(|u| !u.dead && (u.x - x).powi(2) + (u.y - y).powi(2) < r * r).map(|u| u.id).collect();

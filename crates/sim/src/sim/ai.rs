@@ -5,7 +5,7 @@ use crate::map::{idx, inside};
 
 impl Sim {
     // ═══ ИИ ВРАГА ══════════════════════════════════════════════════════════════
-    fn force_place(&mut self, kind: B, tx: i32, ty: i32) -> Option<u32> {
+    pub(crate) fn force_place(&mut self, kind: B, tx: i32, ty: i32) -> Option<u32> {
         let d = bdef(kind);
         for y in 0..d.size { for x in 0..d.size {
             if !inside(tx + x, ty + y) { return None; }
@@ -19,7 +19,7 @@ impl Sim {
     /// ИИ ставит бур на первую свободную жилу (уголь — в первую очередь) и сразу тянет линии.
 
     /// ИИ ставит бур на первую свободную жилу (уголь — в первую очередь) и сразу тянет линии.
-    fn ai_add_drill(&mut self) -> bool {
+    pub(crate) fn ai_add_drill(&mut self) -> bool {
         let (ecx, ecy) = (MAP_W - 17, 16);
         let mut spots: Vec<(i32, i32, u8)> = Vec::new();
         for y in (ecy - 6)..=(ecy + 6) { for x in (ecx - 10)..=(ecx + 8) {
@@ -43,7 +43,7 @@ impl Sim {
         true
     }
 
-    fn ai_step(&mut self) {
+    pub(crate) fn ai_step(&mut self) {
         let (ecx, ecy) = (MAP_W - 17, 16);
         let t = self.time;
         // расписание технологий
