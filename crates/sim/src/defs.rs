@@ -216,6 +216,5 @@ pub const DIG_SHALE: f32 = 2.0;
 pub const DIG_GRANITE: f32 = 8.0;
 pub const LINE_SPEED: [f32; 2] = [2.0, 3.0]; // тайлов/с по тирам
 pub const WIRE_RADIUS: f32 = 4.5;            // радиус локальной кабельной разводки от опоры
-pub const EXCHANGE_RADIUS: f32 = 4.0;        // радиус авто-обмена ресурсами со Складом/Ядром
 pub const SIPHON_KW: f32 = 80.0;
 pub const DARK: f32 = 0.12;                  // порог освещённости

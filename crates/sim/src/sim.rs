@@ -71,8 +71,6 @@ pub struct Sim {
     comp_of: BTreeMap<u32, usize>,
     comps: Vec<(f32, f32, bool, u8)>,
     loss_of: BTreeMap<u32, f32>,
-    hub_of: BTreeMap<u32, u32>,
-    hub_dirty: bool,
     pub pwr: [Pwr; 3],
     siphoned: [f32; 3],
     pub tech: [u8; 3],
@@ -113,7 +111,7 @@ impl Sim {
             buildings: BTreeMap::new(), units: BTreeMap::new(), lines: BTreeMap::new(), next_id: 1,
             graph: UnGraph::with_capacity(0, 0), edge_hot: BTreeMap::new(), burned: Vec::new(), power_dirty: true,
             comp_of: BTreeMap::new(), comps: Vec::new(), loss_of: BTreeMap::new(),
-            hub_of: BTreeMap::new(), hub_dirty: true, pwr: [Pwr::default(); 3], siphoned: [0.0; 3],
+            pwr: [Pwr::default(); 3], siphoned: [0.0; 3],
             tech: [1; 3], etech: [1; 3], research: None, events: Vec::new(), toasts: Vec::new(),
             stats: Stats::default(), ai: Ai::default(), flashes: Vec::new(), schematics: Vec::new(),
             ore_seen: BTreeSet::new(), nest_done: BTreeSet::new(), lava, out: Vec::new(), bin: Vec::new(),
@@ -172,7 +170,6 @@ impl Sim {
             if self.burned.len() != before { self.power_dirty = true; }
         }
         if self.power_dirty || self.tick_n % 240 == 0 { self.recompute_power(); } else if self.tick_n % 30 == 0 { self.refresh_power(); }
-        if self.hub_dirty || self.tick_n % 60 == 0 { self.recompute_hubs(); }
         let ids: Vec<u32> = self.buildings.keys().copied().collect();
         for id in ids {
             if let Some(mut b) = self.buildings.remove(&id) {
@@ -180,7 +177,6 @@ impl Sim {
                 if b.dead { let by = if b.team == TEAM_PLAYER { TEAM_ENEMY } else if b.team == TEAM_ENEMY { TEAM_PLAYER } else { TEAM_NEUTRAL }; self.remove_building(id, true, by); } else { self.buildings.insert(id, b); }
             }
         }
-        self.exchange();
         self.resupply();
         self.ai.t += dt; self.ai.wave_t += dt; self.ai.mole_t += dt; self.ai.breach_t -= dt;
         if self.ai.t >= 1.5 { self.ai.t = 0.0; self.ai_step(); }
@@ -201,7 +197,7 @@ impl Sim {
         for y in 0..d.size { for x in 0..d.size { self.map.occ[idx(tx + x, ty + y)] = id; } }
         self.events.push(vec![3.0, b.cx(), b.cy()]);
         self.buildings.insert(id, b);
-        self.power_dirty = true; self.hub_dirty = true;
+        self.power_dirty = true;
         id
     }
 
@@ -234,6 +230,7 @@ impl Sim {
         true
     }
 
+    /// Снос: возврат половины стоимости в Ядро (правило Mindustry), содержимое здания теряется.
     pub fn demolish(&mut self, team: u8, id: u32) -> Result<(), String> {
         let Some(b) = self.buildings.get(&id) else { return Err("Нет здания".into()) };
         if b.team != team { return Err("Чужое".into()); }
@@ -250,7 +247,7 @@ impl Sim {
             let i = idx(b.tx + x, b.ty + y);
             if self.map.occ[i] == id { self.map.occ[i] = 0; }
         } }
-        self.power_dirty = true; self.hub_dirty = true;
+        self.power_dirty = true;
         if violent {
             self.events.push(vec![1.0, b.cx(), b.cy(), b.size as f32 * 0.6]);
             self.flashes.push((b.cx(), b.cy(), 5.0, 0.5));
@@ -279,7 +276,7 @@ impl Sim {
             }
         } }
         self.explode(cx, cy, 4.0, 300.0, TEAM_NEUTRAL);
-        self.power_dirty = true; self.hub_dirty = true;
+        self.power_dirty = true;
         self.toasts.push("Обрушение свода! Реактор взорвался".into());
     }
 
@@ -377,7 +374,15 @@ impl Sim {
                     self.events.push(vec![3.0, b.cx(), b.cy()]);
                 }
             }
-            B::Turret | B::Flamer => { self.turret_step(b, dt); }
+            B::Turret | B::Flamer => {
+                // перезарядка: патроны из входного буфера (их привозят линии)
+                let max = if b.kind == B::Flamer { 40.0 } else { 30.0 };
+                if b.ammo < max && b.inb[Item::Ammo as usize] > 0 {
+                    b.inb[Item::Ammo as usize] -= 1;
+                    b.ammo = (b.ammo + 5.0).min(max);
+                }
+                self.turret_step(b, dt);
+            }
             _ => {}
         }
         let _ = d;
@@ -644,45 +649,6 @@ impl Sim {
         self.pwr = p;
     }
 
-    fn recompute_hubs(&mut self) {
-        self.hub_dirty = false;
-        let hubs: Vec<(u32, u8, f32, f32, f32)> = self.buildings.values()
-            .filter(|b| b.kind == B::Core || b.kind == B::Storage).map(|b| (b.id, b.team, b.cx(), b.cy(), b.size as f32)).collect();
-        let mut m: BTreeMap<u32, u32> = BTreeMap::new();
-        for b in self.buildings.values() {
-            if b.kind == B::Core || b.kind == B::Storage { continue; }
-            let mut best: Option<(u32, f32)> = None;
-            for h in hubs.iter() {
-                if h.1 != b.team { continue; }
-                let dist = (h.2 - b.cx()).hypot(h.3 - b.cy());
-                if dist <= EXCHANGE_RADIUS + (h.4 + b.size as f32) * 0.25 && best.map(|x| dist < x.1).unwrap_or(true) { best = Some((h.0, dist)); }
-            }
-            if let Some((id, _)) = best { m.insert(b.id, id); }
-        }
-        self.hub_of = m;
-    }
-
-    /// Локальный обмен: здания сами берут сырьё и сдают продукцию ближайшему Ядру/Складу.
-    fn exchange(&mut self) {
-        let pairs: Vec<(u32, u32)> = self.hub_of.iter().map(|(a, b)| (*a, *b)).collect();
-        for (bid, hid) in pairs {
-            let wants = match self.buildings.get(&bid) { Some(b) if !b.dead => self.wants(b), _ => continue };
-            let Some(mut b) = self.buildings.remove(&bid) else { continue };
-            let mut moves: Vec<(Item, bool)> = Vec::new();
-            for it in 0..ITEM_COUNT { if b.outb[it] > 0 { moves.push((ITEMS[it], true)); break; } }
-            for it in wants { if b.inb[it as usize] < 4 { moves.push((it, false)); } }
-            let Some(mut h) = self.buildings.remove(&hid) else { self.buildings.insert(bid, b); continue };
-            if h.dead { self.buildings.insert(bid, b); self.buildings.insert(hid, h); continue; }
-            for (it, out) in moves {
-                let k = it as usize;
-                if out { if h.inb[k] < 4000 { h.inb[k] += 1; b.outb[k] -= 1; } }
-                else if h.inb[k] > 0 && b.inb[k] < 4 { h.inb[k] -= 1; b.inb[k] += 1; }
-            }
-            self.buildings.insert(bid, b);
-            self.buildings.insert(hid, h);
-        }
-    }
-
     // ═══ СВОБОДНЫЕ КОНВЕЙЕРЫ (сплайны) ═════════════════════════════════════════
     pub fn line_cost(&self, total: f32, tier: u8) -> u32 { ((total * 0.35 + 4.0) * if tier == 2 { 1.8 } else { 1.0 }) as u32 }
 
@@ -742,14 +708,26 @@ impl Sim {
         for id in ids {
             let Some(mut l) = self.lines.remove(&id) else { continue };
             let sp = LINE_SPEED[(l.tier - 1) as usize];
+            // Что готов принять получатель: грузим только нужное, иначе конец линии встанет.
+            let wants: Option<Vec<Item>> = self.buildings.get(&l.dst).map(|b| if matches!(b.kind, B::Core | B::Storage) { ITEMS.to_vec() } else { self.wants(b) });
             for s in l.srcs.clone().iter() {
-                if let Some(b) = self.buildings.get_mut(s) {
-                    if b.dead { continue; }
+                let Some(b) = self.buildings.get_mut(s) else { continue };
+                if b.dead { continue; }
+                let hub = matches!(b.kind, B::Core | B::Storage);
+                let mut loaded = false;
+                for it in 0..ITEM_COUNT {
+                    if b.outb[it] == 0 { continue; }
+                    if !wants.as_ref().map(|w| w.contains(&ITEMS[it])).unwrap_or(true) { continue; }
+                    if l.items.iter().all(|x| x.1 > 0.6) { b.outb[it] -= 1; l.items.push((ITEMS[it], 0.0)); loaded = true; }
+                    break;
+                }
+                // Хабы раздают дальше свой склад — так Ядро снабжает цеха и турели.
+                if hub && !loaded {
                     for it in 0..ITEM_COUNT {
-                        if b.outb[it] > 0 {
-                            if l.items.iter().all(|x| x.1 > 0.6) { b.outb[it] -= 1; l.items.push((ITEMS[it], 0.0)); }
-                            break;
-                        }
+                        if b.inb[it] == 0 { continue; }
+                        if !wants.as_ref().map(|w| w.contains(&ITEMS[it])).unwrap_or(true) { continue; }
+                        if l.items.iter().all(|x| x.1 > 0.6) { b.inb[it] -= 1; l.items.push((ITEMS[it], 0.0)); }
+                        break;
                     }
                 }
             }
@@ -758,11 +736,13 @@ impl Sim {
             for k in 1..l.items.len() { let lim = l.items[k - 1].1 - 0.5; if l.items[k].1 > lim { l.items[k].1 = lim; } }
             let mut keep = Vec::with_capacity(l.items.len());
             let total = l.total;
-            let wants: Option<Vec<Item>> = self.buildings.get(&l.dst).map(|b| if matches!(b.kind, B::Core | B::Storage) { ITEMS.to_vec() } else { self.wants(b) });
             for (it, off) in l.items.drain(..) {
                 if off >= total {
                     let ok = match self.buildings.get_mut(&l.dst) {
-                        Some(b) if !b.dead => { if wants.as_ref().map(|w| w.contains(&it)).unwrap_or(true) && b.inb[it as usize] < 16 { b.inb[it as usize] += 1; true } else { false } }
+                        Some(b) if !b.dead => {
+                            let cap = if matches!(b.kind, B::Core | B::Storage) { 4000 } else { 16 };
+                            if wants.as_ref().map(|w| w.contains(&it)).unwrap_or(true) && b.inb[it as usize] < cap { b.inb[it as usize] += 1; true } else { false }
+                        }
                         _ => true,
                     };
                     if !ok { keep.push((it, total)); }
@@ -1081,7 +1061,7 @@ impl Sim {
         let i = idx(tx, ty);
         if self.map.rock[i] == FLOOR || self.map.rock[i] == OBSIDIAN { return; }
         self.map.rock[i] = FLOOR; self.map.dig[i] = 0;
-        self.power_dirty = true; self.hub_dirty = true;
+        self.power_dirty = true;
         self.map.reveal(tx, ty, 2);
         self.events.push(vec![5.0, tx as f32, ty as f32]);
         let o = self.map.ore[i];
@@ -1195,22 +1175,37 @@ impl Sim {
         Some(self.add_building(kind, TEAM_ENEMY, tx, ty, 0))
     }
 
+    /// ИИ ставит бур на первую свободную жилу (уголь — в первую очередь) и сразу тянет линии.
+    fn ai_add_drill(&mut self) -> bool {
+        let (ecx, ecy) = (MAP_W - 17, 16);
+        let mut spots: Vec<(i32, i32, u8)> = Vec::new();
+        for y in (ecy - 6)..=(ecy + 6) { for x in (ecx - 10)..=(ecx + 8) {
+            let i = idx(x, y);
+            if self.map.rock[i] == FLOOR && self.map.occ[i] == 0 && (ORE_IRON..=ORE_TITAN).contains(&self.map.ore[i]) {
+                spots.push((x, y, self.map.ore[i]));
+            }
+        } }
+        // уголь первым делом: без него встанут генератор и сталеварение
+        spots.sort_by_key(|s| if s.2 == ORE_COAL { 0 } else { 1 });
+        let Some((x, y, o)) = spots.into_iter().next() else { return false };
+        let Some(id) = self.force_place(B::Drill, x, y) else { return false };
+        let sm = self.buildings.values().find(|b| b.team == TEAM_ENEMY && b.kind == B::Smelter).map(|b| b.id);
+        if let Some(s) = sm { let _ = self.add_line(TEAM_ENEMY, vec![id], s, 1, true); }
+        if o == ORE_COAL {
+            let ec = self.core_id(TEAM_ENEMY);
+            let cg = self.buildings.values().find(|b| b.team == TEAM_ENEMY && b.kind == B::CoalGen).map(|b| b.id);
+            if let Some(c) = cg { let _ = self.add_line(TEAM_ENEMY, vec![id], c, 1, true); }
+            let _ = self.add_line(TEAM_ENEMY, vec![id], ec, 1, true);
+        }
+        true
+    }
+
     fn ai_step(&mut self) {
         let (ecx, ecy) = (MAP_W - 17, 16);
         let t = self.time;
         // расписание технологий
         let sched: [(f32, usize, u8); 7] = [(300.0, 0, 2), (420.0, 1, 2), (480.0, 2, 2), (720.0, 0, 3), (900.0, 2, 3), (1080.0, 1, 3), (1320.0, 2, 4)];
         for (tm, b, l) in sched { if t >= tm && self.etech[b] < l { self.etech[b] = l; } }
-        // снабжение ИИ
-        let eid = self.core_id(TEAM_ENEMY);
-        if let Some(c) = self.buildings.get_mut(&eid) {
-            c.inb[Item::IronIngot as usize] += 8; c.inb[Item::Coal as usize] += 4; c.inb[Item::Ammo as usize] += 3;
-            c.inb[Item::Fuel as usize] += 1;
-            if self.etech[0] >= 2 { c.inb[Item::Steel as usize] += 3; }
-            if self.etech[0] >= 3 { c.inb[Item::CopperIngot as usize] += 2; c.inb[Item::Crystal as usize] += 1; }
-            if self.etech[2] >= 2 { c.inb[Item::Chassis as usize] += 1; c.inb[Item::Gun as usize] += 1; }
-            if self.etech[0] >= 3 { c.inb[Item::Microchip as usize] += 1; }
-        }
         let mut next = true;
         match self.ai.stage {
             0 => {
@@ -1241,20 +1236,21 @@ impl Sim {
                 let t2 = self.force_place(B::Turret, ecx - 10, ecy + 3);
                 if let Some(a) = arm { for t in [t1, t2].into_iter().flatten() { let _ = self.add_line(TEAM_ENEMY, vec![a], t, 1, true); } }
             }
-            5 => { self.force_place(B::Assembly, ecx - 3, ecy + 4); }
-            6..=10 => {
-                let mut placed = false;
-                'outer: for y in (ecy - 6)..=(ecy + 6) { for x in (ecx - 10)..=(ecx + 8) {
-                    let i = idx(x, y);
-                    if self.map.rock[i] == FLOOR && self.map.occ[i] == 0 && (ORE_IRON..=ORE_TITAN).contains(&self.map.ore[i]) {
-                        if let Some(id) = self.force_place(B::Drill, x, y) {
-                            let sm = self.buildings.values().find(|b| b.team == TEAM_ENEMY && b.kind == B::Smelter).map(|b| b.id);
-                            if let Some(s) = sm { let _ = self.add_line(TEAM_ENEMY, vec![id], s, 1, true); }
-                            placed = true; break 'outer;
-                        }
-                    }
-                } }
-                if !placed { next = false; }
+            5 => { self.force_place(B::Assembly, ecx - 3, ecy + 4); self.force_place(B::Chassis, ecx + 1, ecy + 4); }
+            6..=10 => { if !self.ai_add_drill() { next = false; } }
+            11 => {
+                // физическая разводка: плавильня сдаёт в ядро, ядро раздаёт цехам, цеха питают сборку
+                let ec = self.core_id(TEAM_ENEMY);
+                let sm = self.buildings.values().find(|b| b.team == TEAM_ENEMY && b.kind == B::Smelter).map(|b| b.id);
+                let ar = self.buildings.values().find(|b| b.team == TEAM_ENEMY && b.kind == B::Armory).map(|b| b.id);
+                let ch = self.buildings.values().find(|b| b.team == TEAM_ENEMY && b.kind == B::Chassis).map(|b| b.id);
+                let asm = self.buildings.values().find(|b| b.team == TEAM_ENEMY && b.kind == B::Assembly).map(|b| b.id);
+                if let Some(s) = sm { let _ = self.add_line(TEAM_ENEMY, vec![s], ec, 1, true); }
+                if let (Some(s), Some(c)) = (sm, ch) { let _ = self.add_line(TEAM_ENEMY, vec![s], c, 1, true); }
+                if let Some(a) = ar { let _ = self.add_line(TEAM_ENEMY, vec![ec], a, 1, true); }
+                if let (Some(a), Some(s)) = (ar, asm) { let _ = self.add_line(TEAM_ENEMY, vec![a], s, 1, true); }
+                if let (Some(c), Some(s)) = (ch, asm) { let _ = self.add_line(TEAM_ENEMY, vec![c], s, 1, true); }
+                if let Some(s) = asm { let _ = self.add_line(TEAM_ENEMY, vec![ec], s, 1, true); }
             }
             _ => {
                 // проходка к игроку
@@ -1264,6 +1260,11 @@ impl Sim {
                     if let Some(path) = self.map.astar(ecx - 12, ecy, px as i32, py as i32, true, true, 6) {
                         for p in path { let i = idx(p.0, p.1); if self.map.rock[i] != FLOOR && self.map.rock[i] != OBSIDIAN { self.map.dig[i] = 2; } }
                     }
+                }
+                // расширение добычи
+                if self.tick_n % 600 == 0 {
+                    let drills = self.buildings.values().filter(|b| b.team == TEAM_ENEMY && b.kind == B::Drill).count();
+                    if drills < 7 { let _ = self.ai_add_drill(); }
                 }
                 // дроиды
                 let droids = self.units.values().filter(|u| u.team == TEAM_ENEMY && u.kind == U::Droid).count();
