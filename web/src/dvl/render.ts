@@ -1,22 +1,13 @@
 // Рендер мира Deep Vein Logistics: тайлы породы, динамический свет с тенями, здания, свободные конвейеры, ЛЭП, юниты.
 import { MAP_W as W, MAP_H as H, TILE as T } from './wasm';
+import type { View } from './types';
+import { BCOL, ICOL, SIZE } from './tables';
+
+export type { View };
 
 const S = 8; // пикселей на тайл в текстуре рельефа
-export const BCOL = ['#38bdf8', '#f59e0b', '#fb923c', '#22d3ee', '#cbd5e1', '#f87171', '#4ade80', '#c084fc', '#eab308', '#f97316', '#a78bfa',
-  '#94a3b8', '#7dd3fc', '#34d399', '#fde68a', '#fef08a', '#60a5fa', '#fb7185', '#78716c', '#a8a29e', '#2dd4bf', '#ef4444', '#84cc16'];
-export const ICOL = ['#b45309', '#1f2937', '#ea580c', '#67e8f9', '#e2e8f0', '#f1f5f9', '#fb923c', '#94a3b8', '#34d399', '#ef4444', '#facc15', '#a3e635', '#f472b6'];
 const ORE_COL = ['', '#d97706', '#0f172a', '#f97316', '#67e8f9', '#e2e8f0', '#fb923c'];
 
-export interface View {
-  cam: { x: number; y: number; zoom: number };
-  snap: any; map: Uint8Array | null;
-  selUnits: Set<number>; selBld: number; selLine: number; logiSrc: number[];
-  ghost: { kind: number; tx: number; ty: number; ok: boolean; dir: number } | null;
-  rect: { x0: number; y0: number; x1: number; y1: number; kind: string } | null;
-  mouse: { wx: number; wy: number };
-  links: { ax: number; ay: number; bx: number; by: number; ok: boolean }[];
-  time: number;
-}
 interface P { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; color: string; glow: boolean }
 
 export class Renderer {
@@ -270,7 +261,7 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
-  sizeOf(kind: number) { return [3, 1, 2, 2, 2, 2, 3, 2, 2, 2, 3, 1, 1, 2, 1, 1, 2, 2, 1, 2, 2, 1, 2][kind] || 1; }
+  sizeOf(kind: number) { return SIZE[kind] || 1; }
 
   private drawBuilding(ctx: CanvasRenderingContext2D, b: any, t: number, vis: (x: number, y: number) => boolean) {
     const kind = b[1], team = b[2]; const s = this.sizeOf(kind) * T; const x = b[3] * T, y = b[4] * T;

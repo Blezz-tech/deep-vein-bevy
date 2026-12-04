@@ -21,23 +21,6 @@ canvas {
 
 button { -webkit-tap-highlight-color: transparent; }
 
-/* ── скролл тулбара ── */
-.toolbar-scroll::-webkit-scrollbar {
-  height: 6px;
-}
-.toolbar-scroll::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.04);
-  border-radius: 3px;
-}
-.toolbar-scroll::-webkit-scrollbar-thumb {
-  background: rgba(245, 158, 11, 0.35);
-  border-radius: 3px;
-}
-.toolbar-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(245, 158, 11, 0.35) transparent;
-}
-
 /* ── тосты ── */
 @keyframes toast-in {
   from { opacity: 0; transform: translateY(-10px) scale(0.95); }
@@ -45,26 +28,6 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 .toast-in {
   animation: toast-in 0.25s ease-out;
-}
-
-/* ── бегущие ленты в меню ── */
-@keyframes belt-move {
-  from { background-position-x: 0; }
-  to { background-position-x: 48px; }
-}
-.menu-belt {
-  background-image: repeating-linear-gradient(90deg, #f59e0b 0 14px, #1c1917 14px 24px);
-  animation: belt-move 0.9s linear infinite;
-}
-.menu-belt2 {
-  background-image: repeating-linear-gradient(90deg, #38bdf8 0 10px, #1c1917 10px 22px, #ef4444 22px 30px, #1c1917 30px 40px);
-  animation: belt-move 1.2s linear infinite reverse;
-}
-
-/* ── пульс свечения кнопки ── */
-@keyframes glow-pulse {
-  0%, 100% { box-shadow: 0 8px 40px rgba(245, 158, 11, 0.35); }
-  50% { box-shadow: 0 8px 55px rgba(245, 158, 11, 0.55); }
 }
 
 /* тонкие скроллбары модалок */
