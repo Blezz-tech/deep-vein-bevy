@@ -98,7 +98,7 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
     let mini = images.add(mini_img);
     let hud_font = fonts.add(bevy::text::Font::from_bytes(HUD_FONT.to_vec()));
     commands.insert_resource(Handles { world, map, light, mini: mini.clone(), font: hud_font.clone() });
-    ui::spawn_ui(&mut commands, hud_font, mini);
+    ui::spawn_ui(&mut commands, hud_font, mini, &mut images);
 }
 
 fn sim_system(time: Res<Time>, mut sim: ResMut<SimRes>, mut snap: ResMut<Snap>, mut mode: ResMut<Mode>, mut toasts: ResMut<Toasts>, mut scores: ResMut<Scores>) {

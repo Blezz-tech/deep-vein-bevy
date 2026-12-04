@@ -2,8 +2,12 @@
 //! (технологии/схемы/помощь), пауза, итоги, тосты, подсказки.
 //! Вырос из HUD удалённой веб-оболочки (см. историю git): emit/hint/toastKind.
 use bevy::prelude::*;
-use bevy::text::{Font, FontSource, FontSize};
+use bevy::text::{Font, FontSource, FontSize, TextSpan};
 use bevy::ui_widgets::{observe, Activate, Button};
+use bevy::asset::RenderAssetUsages;
+use bevy::image::ImageSampler;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bevy::ui::{BackgroundGradient, BorderRadius, BoxShadow, ColorStop, Gradient, LinearGradient, ShadowStyle};
 use deep_vein_sim::defs::*;
 use serde_json::{json, Value};
 use crate::{Handles, Mode, SimRes, Snap, View2, T};
@@ -33,6 +37,16 @@ const SKY: Color = Color::srgb(0.45, 0.78, 1.0);
 const GRN: Color = Color::srgb(0.35, 0.9, 0.45);
 const RED: Color = Color::srgb(1.0, 0.42, 0.36);
 const PURP: Color = Color::srgb(0.75, 0.55, 1.0);
+const CARD_BG: Color = Color::srgba(1.0, 1.0, 1.0, 0.045);
+const CARD_BD: Color = Color::srgba(1.0, 1.0, 1.0, 0.09);
+const GOLD: Color = Color::srgb(0.984, 0.749, 0.141);
+const GOLD_BD: Color = Color::srgba(0.984, 0.749, 0.141, 0.55);
+const DIFF_ON: Color = Color::srgba(0.984, 0.749, 0.141, 0.10);
+const GRAY_TXT: Color = Color::srgb(0.61, 0.64, 0.69);
+const FAINT: Color = Color::srgb(0.42, 0.43, 0.47);
+const BTN_INK: Color = Color::srgb(0.137, 0.075, 0.012);
+const START_L: Color = Color::srgb(0.984, 0.749, 0.141);
+const START_R: Color = Color::srgb(0.918, 0.345, 0.047);
 
 const STOCK_TOP: [usize; 11] = [5, 7, 6, 8, 9, 10, 1, 3, 4, 11, 12];
 const PHASES: [&str; 4] = ["Проходка", "Разведка глубин", "Война в тенях", "Штурм Ядра"];
@@ -97,7 +111,7 @@ pub enum Txt {
     SelTitle, SelDesc, SelBuf, SelAux, Prod(u8),
     Hint, Warn, Toast(usize),
     Prog, TechReq(u8, u8), Res(u8),
-    Over, OScores, MScores,
+    Over, OScores, MScores, DiffT(u8),
 }
 #[derive(Component, Clone, Copy)]
 pub enum Vis { SelBox, WarnBox, Top, Bot, HintBox, Mini, Tech, Schem, Help, Pause, Over, Menu, ToastV(usize) }
@@ -125,8 +139,155 @@ fn spawn_btn(c: &mut Commands, parent: Entity, id: UiBtn, label: &str, size: f32
     });
 }
 
+// ── процедурная графика меню (вместо CSS веб-оригинала) ──
+struct Pix { w: i32, h: i32, d: Vec<u8> }
+impl Pix {
+    fn new(w: i32, h: i32) -> Pix { Pix { w, h, d: vec![0u8; (w * h) as usize * 4] } }
+    fn set(&mut self, x: i32, y: i32, c: (u8, u8, u8, u8)) {
+        if x < 0 || y < 0 || x >= self.w || y >= self.h { return; }
+        let o = ((y * self.w + x) as usize) * 4;
+        self.d[o] = c.0; self.d[o + 1] = c.1; self.d[o + 2] = c.2; self.d[o + 3] = c.3;
+    }
+    fn hline(&mut self, x0: i32, x1: i32, y: i32, c: (u8, u8, u8, u8)) {
+        for x in x0.min(x1)..=x0.max(x1) { self.set(x, y, c); }
+    }
+    fn vline(&mut self, x: i32, y0: i32, y1: i32, c: (u8, u8, u8, u8)) {
+        for y in y0.min(y1)..=y0.max(y1) { self.set(x, y, c); }
+    }
+    fn seg(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, c: (u8, u8, u8, u8)) {
+        let (mut x, mut y) = (x0, y0);
+        let (dx, dy) = ((x1 - x0).abs(), -((y1 - y0).abs()));
+        let (sx, sy) = (if x0 < x1 { 1 } else { -1 }, if y0 < y1 { 1 } else { -1 });
+        let mut err = dx + dy;
+        loop {
+            self.set(x, y, c);
+            if x == x1 && y == y1 { break; }
+            let e2 = 2 * err;
+            if e2 >= dy { err += dy; x += sx; }
+            if e2 <= dx { err += dx; y += sy; }
+        }
+    }
+    fn circle(&mut self, cx: i32, cy: i32, r: i32, c: (u8, u8, u8, u8)) {
+        let mut a = 0.0f32;
+        while a < 6.2832 {
+            self.set(cx + (a.cos() * r as f32) as i32, cy + (a.sin() * r as f32) as i32, c);
+            a += 0.05;
+        }
+    }
+    fn rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, c: (u8, u8, u8, u8)) {
+        self.hline(x0, x1, y0, c); self.hline(x0, x1, y1, c);
+        self.vline(x0, y0, y1, c); self.vline(x1, y0, y1, c);
+    }
+}
+
+struct MenuArt { bg: Handle<Image>, icons: [Handle<Image>; 6], tri: Handle<Image> }
+
+fn menu_img(images: &mut Assets<Image>, p: Pix) -> Handle<Image> {
+    let mut img = Image::new(
+        Extent3d { width: p.w as u32, height: p.h as u32, depth_or_array_layers: 1 },
+        TextureDimension::D2, p.d, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default(),
+    );
+    img.sampler = ImageSampler::linear();
+    images.add(img)
+}
+
+/// Фон меню 800×450: тёмная база, тёплое пятно слева-вверху, холодное
+/// справа-внизу, тонкая сетка. Плюс 6 золотых иконок (в шрифте нет символов)
+/// и тёмный треугольник для кнопки старта.
+fn menu_art(images: &mut Assets<Image>) -> MenuArt {
+    const GG: (u8, u8, u8, u8) = (251, 191, 36, 255);
+    let (bw, bh) = (800i32, 450i32);
+    let mut bg = Pix::new(bw, bh);
+    for y in 0..bh {
+        for x in 0..bw {
+            let t = y as f32 / bh as f32;
+            let (mut r, mut g, mut b) = (6.0 - 3.0 * t, 8.0 - 4.0 * t, 14.0 - 6.0 * t);
+            let dw = (((x - 120) * (x - 120) + (y - 40) * (y - 40)) as f32).sqrt();
+            let fw = (1.0 - dw / 380.0).max(0.0);
+            r += 150.0 * fw * fw; g += 88.0 * fw * fw; b += 28.0 * fw * fw;
+            let dc = (((x - 700) * (x - 700) + (y - 420) * (y - 420)) as f32).sqrt();
+            let fc = (1.0 - dc / 430.0).max(0.0);
+            r += 12.0 * fc * fc; g += 66.0 * fc * fc; b += 78.0 * fc * fc;
+            if x % 16 == 0 || y % 16 == 0 { r += 8.0; g += 8.0; b += 10.0; }
+            if x % 80 == 0 || y % 80 == 0 { r += 6.0; g += 6.0; b += 8.0; }
+            bg.set(x, y, r.min(255.0) as u8, g.min(255.0) as u8, b.min(255.0) as u8, 255);
+        }
+    }
+    // 0 — бур: контур сверла остриём вниз.
+    let mut p0 = Pix::new(30, 30);
+    p0.seg(15, 4, 6, 24, GG); p0.seg(15, 4, 24, 24, GG); p0.hline(6, 24, 24, GG);
+    // 1 — энергосеть: молния.
+    let mut p1 = Pix::new(30, 30);
+    p1.seg(17, 3, 10, 15, GG); p1.seg(10, 15, 15, 15, GG); p1.seg(15, 15, 12, 27, GG);
+    p1.seg(12, 27, 21, 12, GG); p1.seg(21, 12, 15, 12, GG); p1.seg(15, 12, 17, 3, GG);
+    // 2 — конвейеры: две встречные стрелки.
+    let mut p2 = Pix::new(30, 30);
+    p2.hline(4, 22, 10, GG); p2.seg(22, 10, 17, 7, GG); p2.seg(22, 10, 17, 13, GG);
+    p2.hline(8, 26, 20, GG); p2.seg(8, 20, 13, 17, GG); p2.seg(8, 20, 13, 23, GG);
+    // 3 — цепочки: два сцепленных звена.
+    let mut p3 = Pix::new(30, 30);
+    p3.rect(5, 5, 14, 14, GG); p3.rect(15, 15, 25, 25, GG);
+    // 4 — древо: ствол с тремя ветвями и точками.
+    let mut p4 = Pix::new(30, 30);
+    p4.vline(15, 16, 26, GG);
+    p4.seg(15, 16, 6, 6, GG); p4.seg(15, 16, 15, 6, GG); p4.seg(15, 16, 24, 6, GG);
+    for (dx, dy) in [(6, 6), (15, 6), (24, 6)] {
+        p4.hline(dx - 1, dx, dy, GG); p4.hline(dx - 1, dx, dy + 1, GG);
+    }
+    // 5 — война: прицел.
+    let mut p5 = Pix::new(30, 30);
+    p5.circle(15, 15, 8, GG);
+    p5.hline(1, 6, 15, GG); p5.hline(23, 28, 15, GG);
+    p5.vline(15, 1, 6, GG); p5.vline(15, 23, 28, GG);
+    // Треугольник «старт» тёмным по прозрачному.
+    let mut pt = Pix::new(18, 18);
+    for y in 3..15 {
+        pt.hline(5, 13 - (y - 9).abs(), y, (35, 19, 3, 255));
+    }
+    MenuArt {
+        bg: menu_img(images, bg),
+        icons: [menu_img(images, p0), menu_img(images, p1), menu_img(images, p2),
+            menu_img(images, p3), menu_img(images, p4), menu_img(images, p5)],
+        tri: menu_img(images, pt),
+    }
+}
+
+/// Градиент заголовка LOGISTICS: amber → orange → cyan, как в вебе.
+fn grad_title(t: f32) -> Color {
+    let (a, b, c) = ((251.0, 191.0, 36.0), (249.0, 115.0, 22.0), (34.0, 211.0, 238.0));
+    let (p, q, k) = if t < 0.5 { (a, b, t * 2.0) } else { (b, c, (t - 0.5) * 2.0) };
+    Color::srgb((p.0 + (q.0 - p.0) * k) / 255.0, (p.1 + (q.1 - p.1) * k) / 255.0, (p.2 + (q.2 - p.2) * k) / 255.0)
+}
+
+fn diff_glow() -> ShadowStyle {
+    ShadowStyle { color: Color::srgba(0.984, 0.749, 0.141, 0.35), x_offset: Val::Px(0.0),
+        y_offset: Val::Px(0.0), spread_radius: Val::Px(2.0), blur_radius: Val::Px(16.0) }
+}
+
+fn spawn_diff(c: &mut Commands, parent: Entity, d: u8, font: &Handle<Font>) {
+    // Начальный стиль под дефолт Mode.diff = 1; дальше красит ui_sel.
+    let sel = d == 1;
+    let (tx, tfo, _) = tf(font, DIFFS[d as usize].0.to_string(), 13.0);
+    let (dx, dfo, _) = tf(font, DIFFS[d as usize].1.to_string(), 10.0);
+    c.entity(parent).with_children(|p| {
+        p.spawn((Button, UiBtn::Diff(d),
+            Node { width: Val::Px(210.0), height: Val::Px(66.0), flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::Center, align_items: AlignItems::Center,
+                padding: UiRect::all(Val::Px(6.0)), border: UiRect::all(Val::Px(1.0)),
+                border_radius: BorderRadius::all(Val::Px(12.0)), ..default() },
+            BackgroundColor(if sel { DIFF_ON } else { CARD_BG }),
+            BorderColor::all(if sel { GOLD_BD } else { CARD_BD }),
+            BoxShadow(if sel { vec![diff_glow()] } else { Vec::new() }),
+            observe(on_btn)))
+            .with_children(|q| {
+                q.spawn((tx, tfo, TextColor(if sel { GOLD } else { INK }), Txt::DiffT(d)));
+                q.spawn((dx, dfo, TextColor(GRAY_TXT)));
+            });
+    });
+}
+
 // ── построение всего UI за один вызов из setup ──
-pub fn spawn_ui(c: &mut Commands, font: Handle<Font>, mini: Handle<Image>) {
+pub fn spawn_ui(c: &mut Commands, font: Handle<Font>, mini: Handle<Image>, images: &mut Assets<Image>) {
     // Топбар: строка состояния + скорость/пауза/помощь.
     let (tx, tfo, tc) = tf(&font, String::new(), 12.0);
     let top = c.spawn((Vis::Top, Node { position_type: PositionType::Absolute, top: Val::Px(0.0), left: Val::Px(0.0), right: Val::Px(0.0),
@@ -367,47 +528,116 @@ pub fn spawn_ui(c: &mut Commands, font: Handle<Font>, mini: Handle<Image>) {
     spawn_btn(c, opanel, UiBtn::Revenge, "Реванш [R]", 12.0, 400.0, 32.0, &font);
     spawn_btn(c, opanel, UiBtn::ToMenu, "Меню", 11.0, 400.0, 30.0, &font);
 
-    // Стартовое меню: заголовок, сложности, зал славы.
-    let menu = c.spawn((Vis::Menu, Node { position_type: PositionType::Absolute, top: Val::Px(0.0), left: Val::Px(0.0), right: Val::Px(0.0), bottom: Val::Px(0.0),
-        flex_direction: FlexDirection::Column, justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() },
+    // Стартовое меню в стиле веб-оригинала: бейдж движка, двухстрочный заголовок
+    // с градиентным LOGISTICS, стеклянные карточки, выбор сложности, оранжевая кнопка.
+    let art = menu_art(images);
+    let menu = c.spawn((Vis::Menu, Node { position_type: PositionType::Absolute, top: Val::Px(0.0), left: Val::Px(0.0),
+        right: Val::Px(0.0), bottom: Val::Px(0.0), flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::Center, align_items: AlignItems::Center, row_gap: Val::Px(6.0), ..default() },
         BackgroundColor(Color::srgb(0.01, 0.012, 0.02)))).id();
+    // Фон — первым ребёнком, под контентом.
     c.entity(menu).with_children(|p| {
-        let (tx, tfo, _) = tf(&font, String::from("DEEP VEIN LOGISTICS"), 30.0);
-        p.spawn((tx, tfo, TextColor(AMBER)));
-        let (dx, dfo, _) = tf(&font, String::from("«Глубинная Жила» — подземная RTS: бурите породу, освещайте туннели, стройте логистику и рвите сети врага."), 11.0);
-        p.spawn((dx, dfo, TextColor(DIM)));
-        let (dx, dfo, _) = tf(&font, String::from("Матч 20–40 минут · уничтожьте ядро врага на северо-востоке"), 11.0);
-        p.spawn((dx, dfo, TextColor(DIM)));
+        p.spawn((ImageNode::new(art.bg.clone()), Node { position_type: PositionType::Absolute,
+            top: Val::Px(0.0), left: Val::Px(0.0), right: Val::Px(0.0), bottom: Val::Px(0.0), ..default() }));
     });
+    // Бейдж движка.
+    c.entity(menu).with_children(|p| {
+        p.spawn((Node { flex_direction: FlexDirection::Row, justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center, padding: UiRect { left: Val::Px(14.0), right: Val::Px(14.0),
+            top: Val::Px(4.0), bottom: Val::Px(4.0) }, border: UiRect::all(Val::Px(1.0)),
+            border_radius: BorderRadius::all(Val::Px(10.0)), ..default() },
+            BackgroundColor(Color::srgba(0.984, 0.749, 0.141, 0.07)), BorderColor::all(GOLD_BD)))
+            .with_children(|q| {
+                let (tx, tfo, _) = tf(&font, String::from("RUST · BEVY · NATIVE"), 11.0);
+                q.spawn((tx, tfo, TextColor(GOLD)));
+            });
+    });
+    // Заголовок: белая строка + градиентное слово побуквенно + подзаголовок.
+    c.entity(menu).with_children(|p| {
+        let (t1, f1, _) = tf(&font, String::from("DEEP VEIN"), 62.0);
+        p.spawn((t1, f1, TextColor(Color::srgb(0.96, 0.96, 0.98))));
+        let (tt, ttf, _) = tf(&font, String::new(), 62.0);
+        p.spawn((tt, ttf, TextColor(Color::WHITE))).with_children(|s| {
+            let word = "LOGISTICS";
+            for (i, ch) in word.chars().enumerate() {
+                let (_, sf, _) = tf(&font, String::new(), 62.0);
+                s.spawn((TextSpan(ch.to_string()), sf, TextColor(grad_title(i as f32 / (word.len() - 1) as f32))));
+            }
+        });
+        let (dx, dfo, _) = tf(&font, String::from("«Глубинная Жила» — подземная RTS: бурите породу, освещайте туннели, стройте логистику и рвите сети врага."), 13.0);
+        p.spawn((dx, dfo, TextColor(GRAY_TXT)));
+    });
+    // Стеклянные карточки особенностей, 2 ряда по 3.
     let mut fi = 0usize;
     for _ in 0..2 {
-        let r = c.spawn(Node { flex_direction: FlexDirection::Row, ..default() }).id();
+        let r = c.spawn(Node { flex_direction: FlexDirection::Row, justify_content: JustifyContent::Center,
+            column_gap: Val::Px(12.0), ..default() }).id();
         c.entity(menu).add_child(r);
         c.entity(r).with_children(|p| {
             for _ in 0..3 {
-                let (t, d) = FEATS[fi]; fi += 1;
-                p.spawn((Node { width: Val::Px(220.0), flex_direction: FlexDirection::Column,
-                    padding: UiRect::all(Val::Px(8.0)), margin: UiRect::all(Val::Px(4.0)),
-                    border: UiRect::all(Val::Px(1.0)), ..default() },
-                    BackgroundColor(BTN), BorderColor::all(BTN_BD))).with_children(|q| {
-                    let (tx, tfo, _) = tf(&font, t.to_string(), 11.0);
-                    q.spawn((tx, tfo, TextColor(AMBER)));
-                    let (dx, dfo, _) = tf(&font, d.to_string(), 9.0);
-                    q.spawn((dx, dfo, TextColor(DIM)));
+                let (t, d) = FEATS[fi];
+                let icon = art.icons[fi].clone();
+                fi += 1;
+                p.spawn((Node { width: Val::Px(270.0), flex_direction: FlexDirection::Column,
+                    padding: UiRect::all(Val::Px(12.0)), border: UiRect::all(Val::Px(1.0)),
+                    border_radius: BorderRadius::all(Val::Px(12.0)), row_gap: Val::Px(4.0), ..default() },
+                    BackgroundColor(CARD_BG), BorderColor::all(CARD_BD))).with_children(|q| {
+                    q.spawn((ImageNode::new(icon), Node { width: Val::Px(30.0), height: Val::Px(30.0), ..default() }));
+                    let (tx, tfo, _) = tf(&font, t.to_string(), 13.0);
+                    q.spawn((tx, tfo, TextColor(INK)));
+                    let (dx, dfo, _) = tf(&font, d.to_string(), 10.0);
+                    q.spawn((dx, dfo, TextColor(GRAY_TXT)));
                 });
             }
         });
     }
-    let drow = c.spawn(Node { flex_direction: FlexDirection::Row, ..default() }).id();
+    // Выбор сложности.
+    let drow = c.spawn(Node { flex_direction: FlexDirection::Row, justify_content: JustifyContent::Center,
+        column_gap: Val::Px(12.0), ..default() }).id();
     c.entity(menu).add_child(drow);
     for d in 0..3u8 {
-        spawn_btn(c, drow, UiBtn::Diff(d), &format!("{}\n{}", DIFFS[d as usize].0, DIFFS[d as usize].1), 10.0, 170.0, 56.0, &font);
+        spawn_diff(c, drow, d, &font);
     }
-    spawn_btn(c, menu, UiBtn::Start, "СПУСТИТЬСЯ", 16.0, 320.0, 52.0, &font);
-    spawn_btn(c, menu, UiBtn::MenuHelp, "Управление", 11.0, 200.0, 30.0, &font);
+    // Оранжевая кнопка старта с нативным градиентом и свечением.
+    c.entity(menu).with_children(|p| {
+        p.spawn((Button, UiBtn::Start,
+            Node { width: Val::Px(280.0), height: Val::Px(58.0), flex_direction: FlexDirection::Row,
+                justify_content: JustifyContent::Center, align_items: AlignItems::Center,
+                border_radius: BorderRadius::all(Val::Px(12.0)), column_gap: Val::Px(8.0),
+                margin: UiRect::all(Val::Px(4.0)), ..default() },
+            BackgroundGradient(vec![Gradient::Linear(LinearGradient::new(LinearGradient::TO_RIGHT,
+                vec![ColorStop::auto(START_L), ColorStop::auto(START_R)]))]),
+            BoxShadow(vec![ShadowStyle { color: Color::srgba(0.976, 0.451, 0.086, 0.45),
+                x_offset: Val::Px(0.0), y_offset: Val::Px(0.0),
+                spread_radius: Val::Px(2.0), blur_radius: Val::Px(24.0) }]),
+            observe(on_btn)))
+            .with_children(|q| {
+                q.spawn((ImageNode::new(art.tri.clone()), Node { width: Val::Px(18.0), height: Val::Px(18.0), ..default() }));
+                let (tx, tfo, _) = tf(&font, String::from("СПУСТИТЬСЯ"), 17.0);
+                q.spawn((tx, tfo, TextColor(BTN_INK)));
+            });
+    });
+    // Подсказка, помощь, зал славы, подпись движка.
+    c.entity(menu).with_children(|p| {
+        let (hx, hfo, _) = tf(&font, String::from("Матч 20–40 минут · уничтожьте ядро врага на северо-востоке"), 11.0);
+        p.spawn((hx, hfo, TextColor(GRAY_TXT)));
+    });
+    c.entity(menu).with_children(|p| {
+        p.spawn((Button, UiBtn::MenuHelp,
+            Node { width: Val::Px(200.0), height: Val::Px(32.0), justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center, border: UiRect::all(Val::Px(1.0)),
+                border_radius: BorderRadius::MAX, ..default() },
+            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.05)), BorderColor::all(CARD_BD), observe(on_btn)))
+            .with_children(|q| {
+                let (tx, tfo, _) = tf(&font, String::from("Управление"), 11.0);
+                q.spawn((tx, tfo, TextColor(INK)));
+            });
+    });
     c.entity(menu).with_children(|p| {
         let (fx, ffo, _) = tf(&font, String::new(), 11.0);
         p.spawn((fx, ffo, TextColor(AMBER), Txt::MScores));
+        let (ex, efo, _) = tf(&font, String::from("Ядро симуляции — Rust (deep-vein-sim) · нативный клиент Bevy"), 9.0);
+        p.spawn((ex, efo, TextColor(FAINT)));
     });
 }
 
@@ -653,7 +883,6 @@ fn update_palette(q_btn_bg: &mut Query<(&UiBtn, &mut BackgroundColor)>, mode: &M
             UiBtn::TechTgl => if mode.tech_open { ON_SKY } else { BTN },
             UiBtn::SchemTgl => if mode.schem_open { ON_SKY } else { BTN },
             UiBtn::VBuild => if mode.kind == 3 && (mode.build == 11 || mode.build == 12) { ON_GRN } else { BTN },
-            UiBtn::Diff(d) => if mode.diff == d { ON_AMBER } else { BTN },
             UiBtn::Speed => if mode.speed == 2 { ON_AMBER } else { BTN },
             UiBtn::Build(k) => {
                 let d = &BDEFS[(k as usize).min(B_COUNT - 1)];
@@ -674,7 +903,7 @@ pub fn ui_sel(
     time: Res<Time>, snap: Res<Snap>, mode: Res<Mode>, toasts: Res<Toasts>, mut cad: Local<f32>,
     mut q_txt: Query<(&Txt, &mut Text, &mut TextColor)>,
     mut q_vis: Query<(Option<&UiBtn>, Option<&Vis>, &mut Visibility)>,
-    mut q_pbg: Query<(&UiBtn, &mut BackgroundColor)>,
+    mut q_pbg: Query<(&UiBtn, &mut BackgroundColor, Option<&mut BorderColor>, Option<&mut BoxShadow>)>,
 ) {
     *cad += time.delta_secs();
     if *cad < 0.15 { return; }
@@ -801,7 +1030,7 @@ pub fn ui_sel(
             };
         }
     }
-    for (id, mut bg) in &mut q_pbg {
+    for (id, mut bg, mut bd, mut sh) in &mut q_pbg {
         match *id {
             UiBtn::Produce(u) => {
                 let ud = &UDEFS[(u as usize).min(5)];
@@ -813,6 +1042,12 @@ pub fn ui_sel(
                 bg.0 = if can { ON_GRN } else { OFF };
             }
             UiBtn::Lights => { bg.0 = if units_branch && lights { ON_AMBER } else { BTN }; }
+            UiBtn::Diff(d) => {
+                let sel = mode.diff == d;
+                bg.0 = if sel { DIFF_ON } else { CARD_BG };
+                if let Some(bd) = bd { *bd = BorderColor::all(if sel { GOLD_BD } else { CARD_BD }); }
+                if let Some(sh) = sh { sh.0 = if sel { vec![diff_glow()] } else { Vec::new() }; }
+            }
             _ => continue,
         }
     }
@@ -898,6 +1133,7 @@ pub fn ui_modal(
             Txt::Res(b) => { **t = if res_b == b { String::from("Исследуется…") } else { String::from("Исследовать") }; }
             Txt::Over => { if show_over { **t = over_s.clone(); c.0 = if win { GRN } else { RED }; } }
             Txt::OScores | Txt::MScores => { **t = scores_s.clone(); }
+            Txt::DiffT(d) => { c.0 = if mode.diff == d { GOLD } else { INK }; }
             _ => {}
         }
     }
