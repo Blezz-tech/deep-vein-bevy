@@ -13,7 +13,7 @@ for tool in cargo base64; do
   command -v "$tool" >/dev/null || { echo "Required tool not found: $tool" >&2; exit 1; }
 done
 
-cargo build --locked --release -p deep-vein-sim --target wasm32-unknown-unknown --lib
+cargo build --offline --release -p deep-vein-sim --target wasm32-unknown-unknown --lib
 
 WASM="${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/release/deep_vein_sim.wasm"
 [ -f "$WASM" ] || { echo "Expected output not found: $WASM" >&2; exit 1; }

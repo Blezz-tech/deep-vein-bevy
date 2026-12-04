@@ -2,7 +2,7 @@
 //! Никакого рендера: Bevy-оболочка и WASM-мост дёргают tick(), команды и снимок состояния.
 use crate::defs::*;
 use crate::map::{idx, inside, Map};
-use petgraph::graph::{NodeIndex, UnGraph};
+use petgraph::graph::UnGraph;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod ai;

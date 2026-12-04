@@ -1,13 +1,12 @@
 //! Энергосеть на petgraph: топология, перетоки, потери, перегрев.
 use super::*;
-use crate::defs::*;
 use std::collections::{BTreeMap, BTreeSet};
 use petgraph::graph::{NodeIndex, UnGraph};
 use petgraph::visit::EdgeRef;
 
 impl Sim {
     // ═══ ЭНЕРГОСЕТЬ (petgraph) ═════════════════════════════════════════════════
-    fn recompute_power(&mut self) {
+    pub(crate) fn recompute_power(&mut self) {
         self.power_dirty = false;
         let mut g: UnGraph<u32, Edge> = UnGraph::with_capacity(self.buildings.len(), self.buildings.len() * 2);
         let mut node: BTreeMap<u32, NodeIndex> = BTreeMap::new();
@@ -163,7 +162,7 @@ impl Sim {
     /// Быстрое обновление баланса (без пересчёта графа): генераторы могли встать/заработать.
 
     /// Быстрое обновление баланса (без пересчёта графа): генераторы могли встать/заработать.
-    fn refresh_power(&mut self) {
+    pub(crate) fn refresh_power(&mut self) {
         let mut comps = self.comps.clone();
         for c in comps.iter_mut() { c.0 = 0.0; c.1 = 0.0; }
         for b in self.buildings.values() {
@@ -184,7 +183,7 @@ impl Sim {
         self.summarize();
     }
 
-    fn summarize(&mut self) {
+    pub(crate) fn summarize(&mut self) {
         let mut p: [Pwr; 3] = [Pwr::default(); 3];
         for c in self.comps.iter() {
             let t = c.3 as usize;
