@@ -5,7 +5,7 @@ import { Renderer, type View } from './render';
 export type Mode = 'select' | 'build' | 'drill' | 'logi' | 'schem';
 export interface UiState {
   snap: any; defs: any; mode: Mode; buildKind: number; dir: number;
-  selUnits: number; selBld: number; logiSrc: number;
+  selUnits: number; selBld: number; selLine: number; logiSrc: number;
   paused: boolean; speed: number; over: number;
   techOpen: boolean; schemOpen: boolean; helpOpen: boolean; placingSchem: number;
 }
@@ -18,7 +18,7 @@ export class Game {
   snap: any = null; defs: any = null; map: Uint8Array | null = null;
   cam = { x: 0, y: 0, zoom: 1 };
   mode: Mode = 'select'; buildKind = -1; dir = 0;
-  selUnits = new Set<number>(); selBld = 0; logiSrc: number[] = [];
+  selUnits = new Set<number>(); selBld = 0; selLine = 0; logiSrc: number[] = [];
   paused = false; speed = 1; over = 0; running = false;
   techOpen = false; schemOpen = false; helpOpen = false; placingSchem = -1;
   private mouse = { sx: 0, sy: 0, wx: 0, wy: 0, inside: false };
@@ -65,7 +65,7 @@ export class Game {
     newSim(this.seed, diff);
     this.defs = defs(); this.snap = snap(); this.map = mapBytes();
     this.r.updateTerrain(this.map); this.r.updateLight(this.map);
-    this.mode = 'select'; this.buildKind = -1; this.selUnits.clear(); this.selBld = 0; this.logiSrc = [];
+    this.mode = 'select'; this.buildKind = -1; this.selUnits.clear(); this.selBld = 0; this.selLine = 0; this.logiSrc = [];
     this.paused = false; this.speed = 1; this.over = 0; this.techOpen = false; this.schemOpen = false; this.placingSchem = -1; this.acc = 0;
     this.resize();
     const core = this.snap.blds.find((b: any) => b[1] === 0 && b[2] === 0);
@@ -121,9 +121,10 @@ export class Game {
     if (s.over && !this.over) { this.over = s.over; this.onOver(s.over, s); }
     for (const id of this.selUnits) if (!s.units.some((u: any) => u[0] === id)) this.selUnits.delete(id);
     if (this.selBld && !s.blds.some((b: any) => b[0] === this.selBld)) this.selBld = 0;
+    if (this.selLine && !s.lines.some((l: any) => l[0] === this.selLine)) this.selLine = 0;
   }
   private emit() {
-    this.onUi({ snap: this.snap, defs: this.defs, mode: this.mode, buildKind: this.buildKind, dir: this.dir, selUnits: this.selUnits.size, selBld: this.selBld,
+    this.onUi({ snap: this.snap, defs: this.defs, mode: this.mode, buildKind: this.buildKind, dir: this.dir, selUnits: this.selUnits.size, selBld: this.selBld, selLine: this.selLine,
       logiSrc: this.logiSrc.length, paused: this.paused, speed: this.speed, over: this.over, techOpen: this.techOpen, schemOpen: this.schemOpen, helpOpen: this.helpOpen, placingSchem: this.placingSchem });
   }
 
@@ -191,7 +192,7 @@ export class Game {
       const sc = this.snap.schems[this.placingSchem];
       if (sc) { ghost = { kind: 19, tx: this.tx() - Math.floor(sc.w / 2), ty: this.ty() - Math.floor(sc.h / 2), ok: true, dir: 0 }; }
     }
-    return { cam: this.cam, snap: this.snap, map: this.map, selUnits: this.selUnits, selBld: this.selBld, logiSrc: this.logiSrc, ghost, rect: this.rect, mouse: this.mouse, links, time: this.time };
+    return { cam: this.cam, snap: this.snap, map: this.map, selUnits: this.selUnits, selBld: this.selBld, selLine: this.selLine, logiSrc: this.logiSrc, ghost, rect: this.rect, mouse: this.mouse, links, time: this.time };
   }
 
   // ── мышь ──
@@ -252,15 +253,19 @@ export class Game {
     if (dragged) {
       if (!e.shiftKey) this.selUnits.clear();
       for (const u of this.snap.units) { if (u[2] === 0 && u[3] * T >= x0 && u[3] * T <= x1 && u[4] * T >= y0 && u[4] * T <= y1) this.selUnits.add(u[0]); }
-      this.selBld = 0;
+      this.selBld = 0; this.selLine = 0;
     } else {
       const u = this.pickUnit(this.mouse.wx, this.mouse.wy, 0);
-      if (u) { if (!e.shiftKey) this.selUnits.clear(); this.selUnits.add(u[0]); this.selBld = 0; }
+      if (u) { if (!e.shiftKey) this.selUnits.clear(); this.selUnits.add(u[0]); this.selBld = 0; this.selLine = 0; }
       else {
         const b = this.pickBld(this.mouse.wx, this.mouse.wy, -1);
-        if (b && b[2] === 0) { this.selUnits.clear(); this.selBld = b[0]; }
+        if (b && b[2] === 0) { this.selUnits.clear(); this.selBld = b[0]; this.selLine = 0; }
         else if (b && this.selUnits.size) this.attackAt(b[3] + SIZE[b[1]] / 2, b[4] + SIZE[b[1]] / 2, b[0]);
-        else if (!e.shiftKey) { this.selUnits.clear(); this.selBld = 0; }
+        else {
+          const l = this.selUnits.size ? null : this.pickLine(this.mouse.wx, this.mouse.wy, 0);
+          if (l) { this.selBld = 0; this.selLine = l[0]; }
+          else if (!e.shiftKey) { this.selUnits.clear(); this.selBld = 0; this.selLine = 0; }
+        }
       }
     }
     this.emit();
@@ -282,7 +287,11 @@ export class Game {
     }
     const b = this.pickBld(this.mouse.wx, this.mouse.wy, 0);
     if (b && b[1] !== 0) { const r = cmd({ t: 'demolish', id: b[0] }); if (!r.ok) this.onToast(r.e || 'Нельзя'); else if (this.selBld === b[0]) this.selBld = 0; }
-    else { this.selBld = 0; }
+    else {
+      const l = this.pickLine(this.mouse.wx, this.mouse.wy, 0);
+      if (l) { const r = cmd({ t: 'line_del', id: l[0] }); if (!r.ok) this.onToast(r.e || 'Нельзя'); else if (this.selLine === l[0]) this.selLine = 0; }
+      else { this.selBld = 0; this.selLine = 0; }
+    }
     this.emit();
   }
   private unitKind(id: number) { const u = this.snap.units.find((q: any) => q[0] === id); return u ? u[1] : -1; }
@@ -400,12 +409,16 @@ export class Game {
     }
     if (moved) return; // драг в режиме выбора = панорама
     const u = this.pickUnit(this.mouse.wx, this.mouse.wy, 0);
-    if (u) { this.selUnits.clear(); this.selUnits.add(u[0]); this.selBld = 0; this.vibrate(10); }
+    if (u) { this.selUnits.clear(); this.selUnits.add(u[0]); this.selBld = 0; this.selLine = 0; this.vibrate(10); }
     else {
       const b = this.pickBld(this.mouse.wx, this.mouse.wy, -1);
-      if (b && b[2] === 0) { this.selUnits.clear(); this.selBld = b[0]; this.vibrate(10); }
+      if (b && b[2] === 0) { this.selUnits.clear(); this.selBld = b[0]; this.selLine = 0; this.vibrate(10); }
       else if (b && this.selUnits.size) this.attackAt(b[3] + SIZE[b[1]] / 2, b[4] + SIZE[b[1]] / 2, b[0]);
-      else { this.selUnits.clear(); this.selBld = 0; }
+      else {
+        const l = this.selUnits.size ? null : this.pickLine(this.mouse.wx, this.mouse.wy, 0);
+        if (l) { this.selBld = 0; this.selLine = l[0]; this.vibrate(10); }
+        else { this.selUnits.clear(); this.selBld = 0; this.selLine = 0; }
+      }
     }
     this.emit();
   };
@@ -418,7 +431,8 @@ export class Game {
     if (e.repeat) return; this.keys.add(e.code);
     if (this.over) { if (e.code === 'KeyR') this.restart(); return; }
     if (e.code === 'Space') { e.preventDefault(); this.togglePause(); return; }
-    if (e.code === 'Escape') { if (this.techOpen || this.schemOpen || this.helpOpen) { this.techOpen = this.schemOpen = this.helpOpen = false; } else if (this.mode !== 'select' || this.placingSchem >= 0) { this.mode = 'select'; this.buildKind = -1; this.placingSchem = -1; } else if (this.selUnits.size || this.selBld) { this.selUnits.clear(); this.selBld = 0; } else this.togglePause(); this.emit(); return; }
+    if (e.code === 'Escape') { if (this.techOpen || this.schemOpen || this.helpOpen) { this.techOpen = this.schemOpen = this.helpOpen = false; } else if (this.mode !== 'select' || this.placingSchem >= 0) { this.mode = 'select'; this.buildKind = -1; this.placingSchem = -1; } else if (this.selUnits.size || this.selBld || this.selLine) { this.selUnits.clear(); this.selBld = 0; this.selLine = 0; } else this.togglePause(); this.emit(); return; }
+    if (e.code === 'Delete' || e.code === 'Backspace') { if ((e.target as HTMLElement)?.tagName !== 'INPUT') { e.preventDefault(); this.deleteSelection(); } return; }
     if (this.paused) return;
     const c = e.code;
     if (c === 'KeyB') { this.setMode('drill'); return; }
@@ -451,6 +465,10 @@ export class Game {
   toggleLights() { if (!this.selUnits.size) return; cmd({ t: 'order', u: [...this.selUnits], k: 'lights' }); }
   stopUnits() { cmd({ t: 'order', u: [...this.selUnits], k: 'stop' }); }
   orderDig() { cmd({ t: 'order', u: [...this.selUnits], k: 'dig' }); }
+  deleteSelection() {
+    if (this.selLine) { const r = cmd({ t: 'line_del', id: this.selLine }); if (!r.ok) this.onToast(r.e || 'Нельзя'); else this.selLine = 0; this.emit(); return; }
+    if (this.selBld) { const b = this.snap.blds.find((q: any) => q[0] === this.selBld); if (b && b[1] !== 0 && b[2] === 0) { const r = cmd({ t: 'demolish', id: this.selBld }); if (!r.ok) this.onToast(r.e || 'Нельзя'); else this.selBld = 0; this.emit(); } }
+  }
   research(b: number) { cmd({ t: 'research', b }); this.onToast(`Цель исследований: ${this.defs.branches[b]}`); this.emit(); }
   produce(u: number) { if (!this.selBld) return; const r = cmd({ t: 'produce', id: this.selBld, u }); if (!r.ok) this.onToast(r.e || 'Нельзя'); this.emit(); }
   selectAllArmy() { this.selUnits.clear(); for (const u of this.snap.units) if (u[2] === 0 && u[1] !== 0) this.selUnits.add(u[0]); this.selBld = 0; this.emit(); }

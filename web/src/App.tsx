@@ -184,6 +184,7 @@ function Bottom({ s, ui, g }: { s: any; ui: UiState; g: () => Game | null }) {
 function Selection({ s, ui, g, defs }: { s: any; ui: UiState; g: () => Game | null; defs: any }) {
   const b = ui.selBld ? s.blds.find((q: any) => q[0] === ui.selBld) : null;
   const units = s.units.filter((u: any) => u[2] === 0);
+  const ln = ui.selLine ? s.lines.find((q: any) => q[0] === ui.selLine) : null;
   const box = 'absolute bottom-[92px] right-2 z-10 w-[230px] rounded-xl border border-white/15 bg-black/80 p-2.5 text-xs backdrop-blur-md sm:bottom-[100px] sm:w-[270px]';
   if (b) {
     const d = defs.buildings[b[1]]; const hp = Math.round((b[6] / b[7]) * 100);
@@ -212,6 +213,19 @@ function Selection({ s, ui, g, defs }: { s: any; ui: UiState; g: () => Game | nu
         )}
         {b[15].length > 0 && <div className="mt-1 text-[10px] text-lime-300">Очередь: {b[15].map((u: number) => defs.units[u].name.split(' ')[0]).join(', ')} {b[10] > 0 && `(${Math.round(b[10] * 100)}%)`}</div>}
         {b[1] === 7 && <div className="mt-1 text-[10px] text-purple-300">{s.research ? `Цель: ${defs.branches[s.research.b]}` : 'Выберите цель в Технологиях [T]'}</div>}
+      </div>
+    );
+  }
+  if (ln) {
+    const sb = s.blds.find((q: any) => q[0] === ln[7]); const db = s.blds.find((q: any) => q[0] === ln[8]);
+    const sn = sb ? defs.buildings[sb[1]].name : '?'; const dn = db ? defs.buildings[db[1]].name : '?';
+    const cargo: Record<number, number> = {}; for (const it of ln[6]) cargo[it[0]] = (cargo[it[0]] || 0) + 1;
+    return (
+      <div className={box}>
+        <div className="flex items-center justify-between"><b className="text-sm text-sky-300">Конвейер T{ln[2]}</b><span className="font-mono text-[10px] text-zinc-400">HP {Math.round(ln[3])}</span></div>
+        <p className="mt-0.5 text-[11px] text-zinc-300">{sn} → {dn}</p>
+        <div className="mt-0.5 text-[10px] text-zinc-400">В пути: {ln[6].length ? Object.entries(cargo).map(([k, n]) => `${defs.short[+k]}:${n}`).join(' ') : 'пусто'}</div>
+        <button className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-500/50 bg-red-950/50 py-1.5 text-[11px] font-bold text-red-200 hover:bg-red-900/60" onClick={() => g()?.deleteSelection()}><Trash2 size={12} /> Снести линию [Del]</button>
       </div>
     );
   }
@@ -299,7 +313,8 @@ function SchemModal({ s, g, onClose }: { s: any; g: () => Game | null; onClose: 
 function Help({ onClose }: { onClose: () => void }) {
   const rows = [
     ['WASD / стрелки / край экрана', 'камера'], ['Колесо', 'зум'], ['B + ЛКМ (тянуть)', 'бурение породы'], ['C', 'логистика: рамка источников → клик по приёмнику'],
-    ['V', 'опора ЛЭП (зелёная линия — пролёт допустим)'], ['ПКМ', 'отмена / приказ / снос своего здания'], ['T / Q / E', 'технологии / пипетка / схемы'],
+    ['V', 'опора ЛЭП (зелёная линия — пролёт допустим)'], ['ЛКМ по своей линии / Del', 'выбрать линию / снести линию или здание'],
+    ['ПКМ', 'отмена / приказ / снос своего здания или линии'], ['T / Q / E', 'технологии / пипетка / схемы'],
     ['1–0, Z, X, J, K, U, O, P, I, Y, N', 'постройки'], ['R', 'поворот прожектора'], ['L', 'фары выбранных'], ['X', 'стоп'], ['F', 'скорость ×2'], ['H', 'к Ядру'], ['Space', 'пауза'],
   ];
   return (

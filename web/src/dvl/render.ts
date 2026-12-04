@@ -10,7 +10,7 @@ const ORE_COL = ['', '#d97706', '#0f172a', '#f97316', '#67e8f9', '#e2e8f0', '#fb
 export interface View {
   cam: { x: number; y: number; zoom: number };
   snap: any; map: Uint8Array | null;
-  selUnits: Set<number>; selBld: number; logiSrc: number[];
+  selUnits: Set<number>; selBld: number; selLine: number; logiSrc: number[];
   ghost: { kind: number; tx: number; ty: number; ok: boolean; dir: number } | null;
   rect: { x0: number; y0: number; x1: number; y1: number; kind: string } | null;
   mouse: { wx: number; wy: number };
@@ -168,6 +168,19 @@ export class Renderer {
       ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = l[2] === 2 ? 15 : 12; ctx.stroke();
       ctx.strokeStyle = enemy ? '#5b2320' : '#44403c'; ctx.lineWidth = l[2] === 2 ? 11 : 8; ctx.stroke();
       ctx.strokeStyle = l[3] < 60 ? '#fca5a5' : enemy ? '#dc2626' : '#f59e0b'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 10]); ctx.lineDashOffset = -t * (l[2] === 2 ? 60 : 40); ctx.stroke(); ctx.setLineDash([]);
+    }
+    // выбранная линия: подсветка и маркеры концов (синий — исток, зелёный — приёмник)
+    if (v.selLine) {
+      const l = snap.lines.find((q: any) => q[0] === v.selLine);
+      if (l) {
+        const pts: number[] = l[5];
+        ctx.beginPath(); ctx.moveTo(pts[0] * T, pts[1] * T);
+        for (let k = 2; k < pts.length; k += 2) ctx.lineTo(pts[k] * T, pts[k + 1] * T);
+        ctx.strokeStyle = 'rgba(56,189,248,0.8)'; ctx.lineWidth = 15; ctx.stroke();
+        ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 2; ctx.setLineDash([8, 6]); ctx.lineDashOffset = -t * 50; ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(pts[0] * T, pts[1] * T, 6, 0, 6.283); ctx.fill();
+        ctx.fillStyle = '#4ade80'; ctx.beginPath(); ctx.arc(pts[pts.length - 2] * T, pts[pts.length - 1] * T, 6, 0, 6.283); ctx.fill();
+      }
     }
     // ЛЭП: провисающие кабели с импульсами тока
     for (const c of snap.cables) {

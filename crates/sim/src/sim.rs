@@ -687,6 +687,14 @@ impl Sim {
         Ok(first)
     }
 
+    /// Снос своей линии. Груз в пути теряется (как содержимое блока в Mindustry).
+    pub fn del_line(&mut self, team: u8, id: u32) -> Result<(), String> {
+        let Some(l) = self.lines.get(&id) else { return Err("Нет линии".into()) };
+        if l.team != team { return Err("Чужая линия".into()); }
+        self.remove_line(id, false);
+        Ok(())
+    }
+
     fn remove_line(&mut self, id: u32, violent: bool) {
         if let Some(l) = self.lines.remove(&id) {
             if violent {
