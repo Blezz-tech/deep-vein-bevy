@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pickaxe, Route, Zap, Cpu, Layers, Pause, Play, RotateCcw, Home, HelpCircle, Trophy, Skull, Eye, Crosshair,
   FlaskConical, Gauge, Trash2, X, FastForward, Users, Wrench, AlertTriangle, ZoomIn, ZoomOut,
+  Hammer, Factory, Shield, Package,
 } from 'lucide-react';
 import { Game, type UiState } from './dvl/game';
 import { BCOL, ICOL } from './dvl/render';
@@ -71,10 +72,10 @@ export default function App() {
           </div>
           {s.power.siph > 0 && <div className="absolute left-2 top-12 z-10 flex animate-pulse items-center gap-1.5 rounded-lg border border-red-500/60 bg-red-950/90 px-2.5 py-1 text-xs font-bold text-red-200"><AlertTriangle size={13} /> УТЕЧКА ЭНЕРГИИ −{Math.round(s.power.siph)} кВт: ищите врезку вдоль ЛЭП</div>}
           {s.power.dem > s.power.gen && <div className="absolute left-2 top-20 z-10 flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/90 px-2.5 py-1 text-xs font-bold text-amber-200"><Zap size={13} /> Блэкаут: {Math.round(s.power.gen)}/{Math.round(s.power.dem)} кВт</div>}
-          <div className="absolute bottom-[92px] left-2 z-10 max-w-[250px] rounded-xl border border-amber-500/25 bg-black/75 px-2.5 py-1.5 text-[10px] leading-snug text-amber-100/90 backdrop-blur-md sm:bottom-[100px] sm:max-w-[330px] sm:px-3 sm:py-2 sm:text-[11px]">
+          <div className="absolute bottom-[110px] left-2 z-10 max-w-[250px] rounded-xl border border-amber-500/25 bg-black/75 px-2.5 py-1.5 text-[10px] leading-snug text-amber-100/90 backdrop-blur-md sm:bottom-[118px] sm:max-w-[330px] sm:px-3 sm:py-2 sm:text-[11px]">
             <b className="text-amber-300">Задача: </b>{g()?.hint()}
           </div>
-          <div className="absolute bottom-[140px] left-2 z-10 flex gap-1.5 sm:hidden">
+          <div className="absolute bottom-[158px] left-2 z-10 flex gap-1.5 sm:hidden">
             <button className="rounded-lg border border-emerald-500/40 bg-emerald-950/80 px-2.5 py-1.5 text-[11px] font-bold text-emerald-200 backdrop-blur active:scale-95" onClick={() => g()?.selectAllArmy()}>Армия</button>
             <button className="rounded-lg border border-amber-500/40 bg-amber-950/80 px-2.5 py-1.5 text-[11px] font-bold text-amber-200 backdrop-blur active:scale-95" onClick={() => g()?.selectDroids()}>Дроиды</button>
             <button className="rounded-lg border border-sky-500/40 bg-sky-950/80 px-2.5 py-1.5 text-[11px] font-bold text-sky-200 backdrop-blur active:scale-95" onClick={() => g()?.selectCore()}>Ядро</button>
@@ -141,41 +142,64 @@ function TopBar({ s, ui, g }: { s: any; ui: UiState; g: () => Game | null }) {
   );
 }
 
+const CATS = [
+  { n: 'Бурение', ic: Hammer }, { n: 'Заводы', ic: Factory }, { n: 'Энергия', ic: Zap },
+  { n: 'Оборона', ic: Shield }, { n: 'Склады', ic: Package }, { n: 'Наука', ic: FlaskConical },
+];
+
 function Bottom({ s, ui, g }: { s: any; ui: UiState; g: () => Game | null }) {
   const d = ui.defs;
+  const [cat, setCat] = useState(1);
   const modes = [
-    { id: 'drill', n: 'Бурение', k: 'B', ic: Pickaxe }, { id: 'logi', n: 'Логистика', k: 'C', ic: Route },
+    { id: 'drill', n: 'Бурение', k: 'B', ic: Pickaxe }, { id: 'logi', n: 'Линии', k: 'C', ic: Route },
     { id: 'tech', n: 'Технологии', k: 'T', ic: FlaskConical }, { id: 'schem', n: 'Схемы', k: 'E', ic: Layers },
   ] as const;
+  useEffect(() => { if (ui.mode === 'build' && ui.buildKind >= 0) setCat(d.buildings[ui.buildKind].cat); }, [ui.buildKind]); // eslint-disable-line react-hooks/exhaustive-deps
+  const items = d.buildings.filter((b: any) => b.buildable && b.cat === cat);
   return (
     <div className="absolute bottom-0 left-0 right-0 z-10 border-t border-amber-500/20 bg-gradient-to-r from-zinc-950/95 via-[#140f0c]/95 to-zinc-950/95 px-2 py-1.5 backdrop-blur-md">
-      <div className="flex items-stretch gap-1.5 overflow-x-auto pb-0.5">
-        {modes.map((m) => {
-          const Ic = m.ic; const on = m.id === 'tech' ? ui.techOpen : m.id === 'schem' ? ui.schemOpen : ui.mode === m.id;
-          return (
-            <button key={m.id} onClick={() => { const gg = g(); if (!gg) return; if (m.id === 'tech') { gg.techOpen = !gg.techOpen; gg.schemOpen = false; } else if (m.id === 'schem') { gg.schemOpen = !gg.schemOpen; gg.techOpen = false; } else gg.setMode(m.id as any); gg.emitUi(); }}
-              className={`flex min-h-[54px] w-[72px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1 transition active:scale-95 sm:w-[70px] ${on ? 'border-sky-400 bg-sky-500/25' : 'border-sky-500/25 bg-sky-950/30 hover:bg-sky-900/40'}`} title={`${m.n} [${m.k}]`}>
-              <Ic size={16} className="text-sky-300" /><span className="text-[9px] font-bold">{m.n}</span><span className="font-mono text-[9px] text-sky-300/70">[{m.k}]</span>
-            </button>
-          );
-        })}
-        <button onClick={() => g()?.selectBuild(s.tech[1] >= 2 ? 12 : 11)} className={`flex min-h-[54px] w-[72px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1 sm:w-[70px] ${ui.mode === 'build' && (ui.buildKind === 11 || ui.buildKind === 12) ? 'border-emerald-400 bg-emerald-500/25' : 'border-emerald-500/25 bg-emerald-950/30 hover:bg-emerald-900/40'}`} title="ЛЭП [V]">
-          <Zap size={16} className="text-emerald-300" /><span className="text-[9px] font-bold">ЛЭП</span><span className="font-mono text-[9px] text-emerald-300/70">[V]</span>
-        </button>
+      <div className="flex items-stretch gap-1.5">
+        <div className="grid shrink-0 grid-cols-2 gap-1">
+          {modes.map((m) => {
+            const Ic = m.ic; const on = m.id === 'tech' ? ui.techOpen : m.id === 'schem' ? ui.schemOpen : ui.mode === m.id;
+            return (
+              <button key={m.id} onClick={() => { const gg = g(); if (!gg) return; if (m.id === 'tech') { gg.techOpen = !gg.techOpen; gg.schemOpen = false; } else if (m.id === 'schem') { gg.schemOpen = !gg.schemOpen; gg.techOpen = false; } else gg.setMode(m.id as any); gg.emitUi(); }}
+                className={`flex min-h-[42px] w-[62px] flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-0.5 transition active:scale-95 ${on ? 'border-sky-400 bg-sky-500/25' : 'border-sky-500/25 bg-sky-950/30 hover:bg-sky-900/40'}`} title={`${m.n} [${m.k}]`}>
+                <Ic size={14} className="text-sky-300" /><span className="text-[8px] font-bold leading-none">{m.n}</span><span className="font-mono text-[8px] leading-none text-sky-300/70">[{m.k}]</span>
+              </button>
+            );
+          })}
+        </div>
         <div className="w-px shrink-0 bg-white/10" />
-        {d.buildings.filter((b: any) => b.buildable).map((b: any) => {
-          const locked = b.tech && s.tech[b.tech[0]] < b.tech[1];
-          const afford = b.cost.every((c: number[]) => s.stock[c[0]] >= c[1]);
-          const on = ui.mode === 'build' && ui.buildKind === b.id;
-          return (
-            <button key={b.id} onClick={() => g()?.selectBuild(b.id)} title={`${b.name} [${b.key}] — ${b.desc}`}
-              className={`flex min-h-[54px] w-[66px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1 transition active:scale-95 sm:w-[64px] ${on ? 'border-amber-400 bg-amber-500/25' : locked ? 'border-white/10 bg-white/5 opacity-40' : afford ? 'border-white/10 bg-white/5 hover:border-amber-500/40 hover:bg-white/10' : 'border-white/10 bg-white/5 opacity-60'}`}>
-              <span className="flex h-4 w-4 items-center justify-center rounded-sm text-[9px] font-black text-black" style={{ background: BCOL[b.id] }}>{b.key || '·'}</span>
-              <span className="w-full truncate text-center text-[9px] font-semibold leading-tight">{b.name.split(' ')[0]}</span>
-              <span className="flex gap-1 font-mono text-[9px] font-bold leading-none">{locked ? <span className="text-zinc-400">🔒 ур.{b.tech[1]}</span> : b.cost.map((c: number[]) => <span key={c[0]} style={{ color: afford ? ICOL[c[0]] : '#f87171' }}>{c[1]}</span>)}</span>
-            </button>
-          );
-        })}
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex gap-1 overflow-x-auto pb-0.5">
+            {CATS.map((c, i) => {
+              const Ic = c.ic; const on = cat === i;
+              const n = d.buildings.filter((b: any) => b.buildable && b.cat === i).length;
+              return (
+                <button key={c.n} onClick={() => setCat(i)}
+                  className={`flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold transition active:scale-95 ${on ? 'border-amber-400 bg-amber-500/25 text-amber-200' : 'border-white/10 bg-white/5 text-zinc-300 hover:border-amber-500/40'}`}>
+                  <Ic size={12} /><span>{c.n}</span><span className="font-mono text-[9px] opacity-60">{n}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+            {items.map((b: any) => {
+              const locked = b.tech && s.tech[b.tech[0]] < b.tech[1];
+              const afford = b.cost.every((c: number[]) => s.stock[c[0]] >= c[1]);
+              const on = ui.mode === 'build' && ui.buildKind === b.id;
+              return (
+                <button key={b.id} onClick={() => g()?.selectBuild(b.id)} title={`${b.name} [${b.key}] — ${b.desc}`}
+                  className={`flex min-h-[54px] w-[66px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1 transition active:scale-95 sm:w-[64px] ${on ? 'border-amber-400 bg-amber-500/25' : locked ? 'border-white/10 bg-white/5 opacity-40' : afford ? 'border-white/10 bg-white/5 hover:border-amber-500/40 hover:bg-white/10' : 'border-white/10 bg-white/5 opacity-60'}`}>
+                  <span className="flex h-4 w-4 items-center justify-center rounded-sm text-[9px] font-black text-black" style={{ background: BCOL[b.id] }}>{b.key || '·'}</span>
+                  <span className="w-full truncate text-center text-[9px] font-semibold leading-tight">{b.name.split(' ')[0]}</span>
+                  <span className="flex gap-1 font-mono text-[9px] font-bold leading-none">{locked ? <span className="text-zinc-400">🔒 ур.{b.tech[1]}</span> : b.cost.map((c: number[]) => <span key={c[0]} style={{ color: afford ? ICOL[c[0]] : '#f87171' }}>{c[1]}</span>)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -185,7 +209,7 @@ function Selection({ s, ui, g, defs }: { s: any; ui: UiState; g: () => Game | nu
   const b = ui.selBld ? s.blds.find((q: any) => q[0] === ui.selBld) : null;
   const units = s.units.filter((u: any) => u[2] === 0);
   const ln = ui.selLine ? s.lines.find((q: any) => q[0] === ui.selLine) : null;
-  const box = 'absolute bottom-[92px] right-2 z-10 w-[230px] rounded-xl border border-white/15 bg-black/80 p-2.5 text-xs backdrop-blur-md sm:bottom-[100px] sm:w-[270px]';
+  const box = 'absolute bottom-[110px] right-2 z-10 w-[230px] rounded-xl border border-white/15 bg-black/80 p-2.5 text-xs backdrop-blur-md sm:bottom-[118px] sm:w-[270px]';
   if (b) {
     const d = defs.buildings[b[1]]; const hp = Math.round((b[6] / b[7]) * 100);
     const buf = (arr: number[]) => { const o: string[] = []; for (let k = 0; k < arr.length; k += 2) o.push(`${defs.short[arr[k]]}:${arr[k + 1]}`); return o.join(' '); };

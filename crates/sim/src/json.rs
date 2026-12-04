@@ -15,7 +15,7 @@ impl Sim {
             let d = bdef(*k);
             json!({"id": *k as u8, "name": d.name, "size": d.size, "hp": d.hp, "cost": cost_json(d.cost), "power": d.power,
                    "pylon": d.pylon.map(|p| json!([p.0, p.1])), "light": d.light, "tech": d.tech.map(|t| json!([t.0, t.1])),
-                   "key": d.key, "desc": d.desc, "buildable": d.buildable})
+                   "key": d.key, "desc": d.desc, "buildable": d.buildable, "cat": d.cat})
         }).collect();
         let units: Vec<Value> = US.iter().map(|k| {
             let d = udef(*k);
