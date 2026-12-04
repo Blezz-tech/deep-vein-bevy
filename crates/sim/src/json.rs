@@ -156,6 +156,7 @@ impl Sim {
                     Ok(json!({"id": id}))
                 }
                 "demolish" => { self.demolish(TEAM_PLAYER, u32v("id"))?; Ok(json!({})) }
+                "line_del" => { self.del_line(TEAM_PLAYER, u32v("id"))?; Ok(json!({})) }
                 "order" => {
                     let ids: Vec<u32> = v["u"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as u32)).collect()).unwrap_or_default();
                     let k = v["k"].as_str().unwrap_or("");
