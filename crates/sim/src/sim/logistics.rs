@@ -52,7 +52,7 @@ impl Sim {
         Ok(())
     }
 
-    fn remove_line(&mut self, id: u32, violent: bool) {
+    pub(crate) fn remove_line(&mut self, id: u32, violent: bool) {
         if let Some(l) = self.lines.remove(&id) {
             if violent {
                 let p = l.pts[l.pts.len() / 2];
@@ -63,13 +63,13 @@ impl Sim {
         }
     }
 
-    fn hurt_line(&mut self, id: u32, dmg: f32, by: u8) {
+    pub(crate) fn hurt_line(&mut self, id: u32, dmg: f32, by: u8) {
         let dead = match self.lines.get_mut(&id) { Some(l) => { l.hp -= dmg; l.hp <= 0.0 } None => false };
         if dead { self.remove_line(id, true); }
         let _ = by;
     }
 
-    fn lines_tick(&mut self, dt: f32) {
+    pub(crate) fn lines_tick(&mut self, dt: f32) {
         let ids: Vec<u32> = self.lines.keys().copied().collect();
         for id in ids {
             let Some(mut l) = self.lines.remove(&id) else { continue };
@@ -133,7 +133,7 @@ impl Sim {
     }
 
 
-    fn resupply(&mut self) {
+    pub(crate) fn resupply(&mut self) {
         let hubs: Vec<(u8, f32, f32, B, u32)> = self.buildings.values()
             .filter(|b| matches!(b.kind, B::Core | B::Storage | B::Charger | B::Armory))
             .map(|b| (b.team, b.cx(), b.cy(), b.kind, b.id)).collect();
