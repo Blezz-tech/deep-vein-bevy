@@ -11,9 +11,24 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@main
       - name: Build native package
         run: nix build .#deep-vein-logistics --print-build-logs
+      # TODO: включить после вписывания настоящего npmDepsHash в nix/web.nix
+      # (см. nix/README.md, «Обслуживание хешей»).
+      # - name: Build web package
+      #   run: nix build .#web --print-build-logs
       - name: Rust checks in devShell
         run: >
           nix develop --command bash -c 'cargo check --locked --all-targets &&
           cargo test --locked &&
           cargo clippy --locked --all-targets &&
           cargo run --locked --release -p deep-vein-sim --bin headless -- 900'
+      - name: Web checks in devShell
+        run: >
+          nix develop --command bash -c './scripts/build-sim-wasm.sh &&
+          npm ci --prefix web --ignore-scripts --no-audit --no-fund &&
+          npm run typecheck --prefix web &&
+          npm run build --prefix web &&
+          python3 -m unittest discover -s tests -v'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deep-vein-web
+          path: web/dist/

@@ -1,6 +1,6 @@
 //! Bevy UI: меню, топбар, палитра построек, панель выбора, модалки
 //! (технологии/схемы/помощь), пауза, итоги, тосты, подсказки.
-//! Вырос из HUD удалённой веб-оболочки (см. историю git): emit/hint/toastKind.
+//! Паритет с web/src/App.tsx + game.ts (emit/hint/toastKind).
 use bevy::prelude::*;
 use bevy::text::{Font, FontSource, FontSize, TextSpan};
 use bevy::ui_widgets::{observe, Activate, Button};
