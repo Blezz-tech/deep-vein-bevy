@@ -2,10 +2,10 @@
 name = "deep-vein-sim"
 version = "0.1.0"
 edition = "2021"
-description = "Deep Vein Logistics — детерминированное ядро симуляции (Rust). Используется нативным Bevy-клиентом."
+description = "Deep Vein Logistics — детерминированное ядро симуляции (Rust). Используется Bevy-версией и WASM-сборкой."
 
 [lib]
-crate-type = ["rlib"]
+crate-type = ["cdylib", "rlib"]
 path = "src/lib.rs"
 
 [dependencies]
