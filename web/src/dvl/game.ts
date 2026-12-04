@@ -1,16 +1,11 @@
 // Игровой цикл, ввод и режимы. Вся логика правил — в Rust-ядре (wasm.ts); здесь только команды и отображение.
 import { loadSim, newSim, tick, cmd, snap, defs, mapBytes, MAP_W as W, MAP_H as H, TILE as T } from './wasm';
-import { Renderer, type View } from './render';
+import { Renderer } from './render';
+import type { Mode, UiState, View } from './types';
+import { SIZE, SPAN } from './tables';
+import { hintText } from './hints';
 
-export type Mode = 'select' | 'build' | 'drill' | 'logi' | 'schem';
-export interface UiState {
-  snap: any; defs: any; mode: Mode; buildKind: number; dir: number;
-  selUnits: number; selBld: number; selLine: number; logiSrc: number;
-  paused: boolean; speed: number; over: number;
-  techOpen: boolean; schemOpen: boolean; helpOpen: boolean; placingSchem: number;
-}
-const SIZE = [3, 1, 2, 2, 2, 2, 3, 2, 2, 2, 3, 1, 1, 2, 1, 1, 2, 2, 1, 2, 2, 1, 2];
-const SPAN = [12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 22, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+export type { Mode, UiState };
 
 export class Game {
   canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; r = new Renderer();
@@ -482,17 +477,6 @@ export class Game {
   cmd(o: Record<string, unknown>) { return cmd(o); }
 
   // ── подсказки ──
-  hint(): string {
-    const s = this.snap; if (!s) return '';
-    const has = (k: number) => s.blds.some((b: any) => b[2] === 0 && b[1] === k);
-    if (!has(1)) return 'Поставьте Бур [1] на жилу (цветные точки на полу) рядом с Ядром';
-    if (!s.lines.some((l: any) => l[1] === 0)) return 'Логистика [C]: кликните по буру, затем по Ядру — проложится конвейер';
-    if (!s.dig.length && !has(2)) return 'Бурение [B]: выделите породу — дроиды прокопают зал';
-    if (!has(2)) return 'Поставьте Плавильню [2] и подведите к ней линию от буров';
-    if (!has(14) && !has(15)) return 'Тьма замедляет и слепит турели: Лампа [5] + Малая опора ЛЭП [4]';
-    if (!has(7)) return 'Исследовательский терминал [9] → Технологии [T]';
-    if (s.power.dem > s.power.gen) return 'Дефицит энергии: Угольный генератор [3] (нужен уголь с линии)';
-    if (!s.enemy.known) return 'Враг далеко и невидим. Пробурите туннель на северо-восток и ведите багги с фарами';
-    return 'Штурмуйте ядро врага: танки [0] сами бурят сланец. Режьте их ЛЭП и конвейеры';
-  }
+  hint(): string { return hintText(this.snap); }
+
 }
