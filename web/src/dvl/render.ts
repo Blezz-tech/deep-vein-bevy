@@ -22,6 +22,25 @@ export class Renderer {
   rings: { x: number; y: number; r: number; life: number; color: string }[] = [];
   floats: { x: number; y: number; text: string; life: number; color: string }[] = [];
   shake = 0;
+  /** Текстуры зданий: kind → загруженное изображение (fallback — цветные фигуры). */
+  textures = new Map<number, HTMLImageElement>();
+  private loading = new Map<number, Promise<void>>();
+
+  /** Загрузить текстуру здания по kind. Безопасно вызывать повторно. */
+  loadTex(kind: number, url: string): Promise<void> {
+    if (this.textures.has(kind) || this.loading.has(kind)) return this.loading.get(kind)!;
+    const p = new Promise<void>((res, rej) => {
+      const img = new Image();
+      img.onload = () => { this.textures.set(kind, img); res(); };
+      img.onerror = rej;
+      img.src = url;
+    });
+    this.loading.set(kind, p);
+    return p;
+  }
+
+  hasTex(kind: number) { return this.textures.has(kind); }
+
   private upos = new Map<number, { x: number; y: number; ang: number }>();
 
   constructor() {
@@ -270,11 +289,15 @@ export class Renderer {
     ctx.save(); ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.translate(-s / 2, -s / 2);
     ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(3, 5, s, s);
     ctx.fillStyle = '#1c1917'; ctx.fillRect(0, 0, s, s);
-    ctx.fillStyle = BCOL[kind]; ctx.globalAlpha = 0.28; ctx.fillRect(2, 2, s - 4, s - 4); ctx.globalAlpha = 1;
-    ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(2, 2, s - 4, 3);
     const on = b[8] > 0.3 || kind === 0 || kind === 18 || kind === 19 || kind === 11 || kind === 12;
     const col = on ? BCOL[kind] : '#57534e';
-    ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 3;
+    const tex = this.textures.get(kind);
+    if (tex) {
+      ctx.drawImage(tex, 2, 2, s - 4, s - 4);
+    } else {
+      ctx.fillStyle = BCOL[kind]; ctx.globalAlpha = 0.28; ctx.fillRect(2, 2, s - 4, s - 4); ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(2, 2, s - 4, 3);
+      ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 3;
     switch (kind) {
       case 0: { const p = 0.6 + 0.4 * Math.sin(t * 2.4); ctx.globalAlpha = 0.5 + 0.5 * p; ctx.beginPath(); ctx.arc(s / 2, s / 2, 20 + p * 3, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(s / 2, s / 2, 7, 0, 6.283); ctx.fill(); break; }
       case 1: { ctx.save(); ctx.translate(s / 2, s / 2); ctx.rotate(on ? t * 5 : 0); ctx.fillRect(-9, -2, 18, 4); ctx.fillRect(-2, -9, 4, 18); ctx.restore(); break; }
@@ -295,6 +318,7 @@ export class Renderer {
       case 20: { ctx.fillRect(s / 2 - 12, s / 2 - 16, 24, 32); ctx.fillRect(s / 2 - 5, s / 2 - 21, 10, 5); ctx.fillStyle = '#0f172a'; ctx.fillRect(s / 2 - 8, s / 2 - 4, 16, 16); break; }
       case 21: { const p = 0.5 + 0.5 * Math.sin(t * 8); ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(s / 2, s / 2, 6 + p * 6, 0, 6.283); ctx.stroke(); ctx.fillStyle = '#fecaca'; ctx.beginPath(); ctx.arc(s / 2, s / 2, 3, 0, 6.283); ctx.fill(); break; }
       case 22: { ctx.fillStyle = '#4d7c0f'; ctx.beginPath(); ctx.ellipse(s / 2, s / 2, 22, 16, 0, 0, 6.283); ctx.fill(); ctx.fillStyle = '#1a2e05'; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(s / 2 - 14 + k * 9, s / 2 + (k % 2 ? 5 : -5), 4, 0, 6.283); ctx.fill(); } break; }
+    }
     }
     // полоса команды и прогресс
     ctx.fillStyle = team === 0 ? '#38bdf8' : team === 1 ? '#ef4444' : '#84cc16'; ctx.fillRect(0, -3, s, 3);

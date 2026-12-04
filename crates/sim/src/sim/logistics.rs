@@ -74,11 +74,13 @@ impl Sim {
             let Some(mut l) = self.lines.remove(&id) else { continue };
             let sp = LINE_SPEED[(l.tier - 1) as usize];
             // Что готов принять получатель: грузим только нужное, иначе конец линии встанет.
-            let wants: Option<Vec<Item>> = self.buildings.get(&l.dst).map(|b| if matches!(b.kind, B::Core | B::Storage) { ITEMS.to_vec() } else { self.wants(b) });
+            // Маршрутизатор принимает всё, чтобы равномерно перераспределить дальше.
+            let wants: Option<Vec<Item>> = self.buildings.get(&l.dst).map(|b| if matches!(b.kind, B::Core | B::Storage | B::Router) { ITEMS.to_vec() } else { self.wants(b) });
             for s in l.srcs.clone().iter() {
                 let Some(b) = self.buildings.get_mut(s) else { continue };
                 if b.dead { continue; }
-                let hub = matches!(b.kind, B::Core | B::Storage);
+                // Маршрутизатор тоже может раздавать свой накопленный склад по линиям.
+                let hub = matches!(b.kind, B::Core | B::Storage | B::Router);
                 let mut loaded = false;
                 for it in 0..ITEM_COUNT {
                     if b.outb[it] == 0 { continue; }

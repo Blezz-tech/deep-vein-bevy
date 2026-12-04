@@ -26,13 +26,13 @@ pub fn item(v: u8) -> Item { ITEMS[(v as usize) % ITEM_COUNT] }
 pub enum B {
     Core = 0, Drill, Smelter, Electronics, Chassis, Armory, Assembly, Research,
     CoalGen, Geothermal, Fusion, Pylon1, Pylon2, Substation, Lamp, Floodlight,
-    Turret, Flamer, Bulkhead, Storage, Charger, Siphon, Nest,
+    Turret, Flamer, Bulkhead, Storage, Charger, Siphon, Nest, Router,
 }
-pub const B_COUNT: usize = 23;
+pub const B_COUNT: usize = 24;
 pub const BS: [B; B_COUNT] = [
     B::Core, B::Drill, B::Smelter, B::Electronics, B::Chassis, B::Armory, B::Assembly, B::Research,
     B::CoalGen, B::Geothermal, B::Fusion, B::Pylon1, B::Pylon2, B::Substation, B::Lamp, B::Floodlight,
-    B::Turret, B::Flamer, B::Bulkhead, B::Storage, B::Charger, B::Siphon, B::Nest,
+    B::Turret, B::Flamer, B::Bulkhead, B::Storage, B::Charger, B::Siphon, B::Nest, B::Router,
 ];
 pub fn bkind(v: u8) -> B { BS[(v as usize) % B_COUNT] }
 
@@ -84,6 +84,7 @@ pub static BDEFS: [BDef; B_COUNT] = [
     bd("Зарядная станция", 2, 300.0, &[(Item::IronIngot, 60), (Item::CopperIngot, 15)], -40.0, None, 3.0, None, "N", "Заряжает батареи техники и шагоходов.", true, 4),
     bd("Узел-вампир", 1, 150.0, &[(Item::Steel, 20), (Item::Microchip, 10)], -80.0, None, 0.0, Some((2, 3)), "", "Врезка в чужую ЛЭП: высасывает 80 кВт.", false, 0),
     bd("Гнездо тварей", 2, 400.0, &[], 0.0, None, 0.0, None, "", "Слепые пещерные твари.", false, 0),
+    bd("Маршрутизатор", 2, 400.0, &[(Item::Steel, 30), (Item::Microchip, 10)], -10.0, None, 2.0, Some((0, 2)), "R", "Принимает ресурсы с конвейеров и равномерно раздаёт всем подключённым приёмникам (плавильням).", true, 1),
 ];
 
 pub fn bdef(b: B) -> &'static BDef { &BDEFS[b as usize] }

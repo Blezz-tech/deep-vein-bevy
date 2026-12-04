@@ -3,6 +3,7 @@ import { loadSim, newSim, tick, cmd, snap, defs, mapBytes, MAP_W as W, MAP_H as 
 import { Renderer } from './render';
 import type { Mode, UiState, View } from './types';
 import { SIZE, SPAN } from './tables';
+import { TEX_URL } from './textures';
 import { hintText } from './hints';
 
 export type { Mode, UiState };
@@ -52,11 +53,19 @@ export class Game {
     this.canvas.removeEventListener('touchend', this.touchend);
     this.canvas.removeEventListener('touchcancel', this.touchend);
   }
+  // Текстуры зданий: загружаются один раз при старте, отрисовываются в render.ts.
+  private async loadTextures() {
+    await Promise.all(
+      Object.entries(TEX_URL).map(([kind, url]) => this.r.loadTex(Number(kind), url)),
+    );
+  }
+
   setMinimap(c: HTMLCanvasElement | null) { this.mini = c; }
 
   async start(diff: number, seed?: number) {
     this.diff = diff; this.seed = seed ?? ((Math.random() * 1e9) | 0);
     await loadSim();
+    await this.loadTextures();
     newSim(this.seed, diff);
     this.defs = defs(); this.snap = snap(); this.map = mapBytes();
     this.r.updateTerrain(this.map); this.r.updateLight(this.map);
@@ -268,7 +277,7 @@ export class Game {
   private rightClick(shift: boolean) {
     if (!this.snap) return;
     if (this.placingSchem >= 0) { this.placingSchem = -1; return; }
-    if (this.mode !== 'select') { this.mode = 'select'; this.buildKind = -1; this.emit(); return; }
+    if (this.mode !== 'select') { this.mode = 'select'; this.buildKind = -1; this.logiSrc = []; this.emit(); return; }
     if (this.selUnits.size) {
       const ids = [...this.selUnits];
       const eu = this.pickUnit(this.mouse.wx, this.mouse.wy, 1); const eb = this.pickBld(this.mouse.wx, this.mouse.wy, 1);
@@ -426,7 +435,7 @@ export class Game {
     if (e.repeat) return; this.keys.add(e.code);
     if (this.over) { if (e.code === 'KeyR') this.restart(); return; }
     if (e.code === 'Space') { e.preventDefault(); this.togglePause(); return; }
-    if (e.code === 'Escape') { if (this.techOpen || this.schemOpen || this.helpOpen) { this.techOpen = this.schemOpen = this.helpOpen = false; } else if (this.mode !== 'select' || this.placingSchem >= 0) { this.mode = 'select'; this.buildKind = -1; this.placingSchem = -1; } else if (this.selUnits.size || this.selBld || this.selLine) { this.selUnits.clear(); this.selBld = 0; this.selLine = 0; } else this.togglePause(); this.emit(); return; }
+    if (e.code === 'Escape') { if (this.techOpen || this.schemOpen || this.helpOpen) { this.techOpen = this.schemOpen = this.helpOpen = false; } else if (this.mode !== 'select' || this.placingSchem >= 0) { this.mode = 'select'; this.buildKind = -1; this.placingSchem = -1; this.logiSrc = []; } else if (this.selUnits.size || this.selBld || this.selLine || this.logiSrc.length) { this.selUnits.clear(); this.selBld = 0; this.selLine = 0; this.logiSrc = []; } else this.togglePause(); this.emit(); return; }
     if (e.code === 'Delete' || e.code === 'Backspace') { if ((e.target as HTMLElement)?.tagName !== 'INPUT') { e.preventDefault(); this.deleteSelection(); } return; }
     if (this.paused) return;
     const c = e.code;
@@ -448,7 +457,10 @@ export class Game {
   private keyup = (e: KeyboardEvent) => { this.keys.delete(e.code); };
 
   // ── команды из UI ──
-  setMode(m: Mode) { this.mode = this.mode === m ? 'select' : m; this.buildKind = -1; this.placingSchem = -1; this.rect = null; this.emit(); }
+  setMode(m: Mode) {
+    if (this.mode === 'logi') this.logiSrc = [];
+    this.mode = this.mode === m ? 'select' : m; this.buildKind = -1; this.placingSchem = -1; this.rect = null; this.emit();
+  }
   selectBuild(kind: number) {
     if (!this.defs) return; const d = this.defs.buildings[kind];
     if (!d.buildable) return;
