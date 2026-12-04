@@ -289,13 +289,8 @@ export class Game {
       cmd({ t: 'order', u: ids, k: shift ? 'move' : 'attack', x: this.mouse.wx / T, y: this.mouse.wy / T });
       this.mark(shift ? '#4ade80' : '#ef4444'); return;
     }
-    const b = this.pickBld(this.mouse.wx, this.mouse.wy, 0);
-    if (b && b[1] !== 0) { const r = cmd({ t: 'demolish', id: b[0] }); if (!r.ok) this.onToast(r.e || 'Нельзя'); else if (this.selBld === b[0]) this.selBld = 0; }
-    else {
-      const l = this.pickLine(this.mouse.wx, this.mouse.wy, 0);
-      if (l) { const r = cmd({ t: 'line_del', id: l[0] }); if (!r.ok) this.onToast(r.e || 'Нельзя'); else if (this.selLine === l[0]) this.selLine = 0; }
-      else { this.selBld = 0; this.selLine = 0; }
-    }
+    // ПКМ не сносит постройки (снос — клавиша X). Сбрасываем выделение.
+    this.selBld = 0; this.selLine = 0;
     this.emit();
   }
   private unitKind(id: number) { const u = this.snap.units.find((q: any) => q[0] === id); return u ? u[1] : -1; }
@@ -446,11 +441,11 @@ export class Game {
     if (c === 'KeyE') { this.schemOpen = !this.schemOpen; this.techOpen = false; this.emit(); return; }
     if (c === 'KeyQ') { const b = this.pickBld(this.mouse.wx, this.mouse.wy, 0); if (b && this.defs.buildings[b[1]].buildable) this.selectBuild(b[1]); else this.onToast('Пипетка: наведите на свою постройку'); return; }
     if (c === 'KeyR') { this.dir = (this.dir + 1) % 8; this.emit(); return; }
-    if (c === 'KeyL') { this.toggleLights(); return; }
-    if (c === 'KeyF') { this.setSpeed(this.speed === 1 ? 2 : 1); return; }
-    if (c === 'KeyH') { this.centerCore(); return; }
+    if (c === 'KeyF') { this.toggleLights(); return; }
+    if (c === 'KeyHome') { this.centerCore(); return; }
+    if (c === 'KeyX') { this.deleteSelection(); return; }
+    if (c === 'KeyL') { this.setSpeed(this.speed === 1 ? 2 : 1); return; }
     if (c === 'KeyG') { this.setMode('schem'); return; }
-    if (c === 'KeyX' && this.selUnits.size) { this.stopUnits(); return; }
     const k = c.startsWith('Digit') ? c.slice(5) : c.startsWith('Key') ? c.slice(3) : '';
     if (k && this.defs) { const b = this.defs.buildings.find((q: any) => q.key.toUpperCase() === k); if (b) this.selectBuild(b.id); }
   };
