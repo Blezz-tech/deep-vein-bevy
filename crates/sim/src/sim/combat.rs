@@ -1,6 +1,5 @@
 //! Урон и разрушения: здания, взрывы, обрушение свода.
 use super::*;
-use crate::defs::*;
 use crate::map::{idx, inside};
 
 impl Sim {

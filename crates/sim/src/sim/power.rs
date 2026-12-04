@@ -1,6 +1,5 @@
 //! Энергосеть на petgraph: топология, перетоки, потери, перегрев.
 use super::*;
-use crate::defs::*;
 use std::collections::{BTreeMap, BTreeSet};
 use petgraph::graph::{NodeIndex, UnGraph};
 use petgraph::visit::EdgeRef;

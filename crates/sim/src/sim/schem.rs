@@ -1,6 +1,5 @@
 //! Схемы (blueprints): сохранение и развёртывание.
 use super::*;
-use crate::defs::*;
 use std::collections::{BTreeMap};
 
 impl Sim {

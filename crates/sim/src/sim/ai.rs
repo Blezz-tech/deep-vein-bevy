@@ -1,6 +1,5 @@
 //! ИИ врага: стройка базы, разводка линий, производство волн, диверсии.
 use super::*;
-use crate::defs::*;
 use crate::map::{idx, inside};
 
 impl Sim {

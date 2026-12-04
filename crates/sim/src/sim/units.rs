@@ -1,6 +1,5 @@
 //! Юниты: спавн, движение, мышление, бурение, вскрытие тайлов.
 use super::*;
-use crate::defs::*;
 use crate::map::{idx, inside};
 use std::collections::{BTreeMap};
 
