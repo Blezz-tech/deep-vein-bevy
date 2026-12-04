@@ -240,7 +240,7 @@ function TechModal({ s, defs, g, onClose }: { s: any; defs: any; g: () => Game |
     <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm" onClick={onClose}>
       <div className="max-h-[92vh] w-full max-w-full overflow-y-auto rounded-2xl border border-purple-500/30 bg-zinc-900/95 p-3 sm:max-w-3xl sm:p-4" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between"><h3 className="flex items-center gap-2 text-base font-black text-purple-300"><FlaskConical size={18} /> ДРЕВО ТЕХНОЛОГИЙ</h3><button onClick={onClose} className="rounded bg-white/5 p-1 hover:bg-white/10"><X size={15} /></button></div>
-        <p className="mt-1 text-[11px] text-zinc-400">Терминал физически поглощает ресурсы. Подведите к нему линии или поставьте рядом со Складом/Ядром.</p>
+        <p className="mt-1 text-[11px] text-zinc-400">Терминал поглощает ресурсы только с конвейерных линий. Подведите линии от производства или раздачи Ядра.</p>
         {s.research && (
           <div className="mt-2 rounded-lg border border-purple-500/30 bg-purple-950/30 p-2 text-xs">
             <b>Идёт исследование:</b> {defs.branches[s.research.b]} · ур. {s.research.lvl + 1}

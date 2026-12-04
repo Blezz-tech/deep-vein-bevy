@@ -27,7 +27,7 @@ impl Sim {
             "name": TECH_NAMES[b][l], "desc": TECH_DESC[b][l], "req": cost_json(tech_req(b, (l + 1) as u8))
         })).collect::<Vec<_>>())).collect();
         json!({"items": ITEM_NAMES, "short": ITEM_SHORT, "buildings": blds, "units": units, "tech": tech,
-               "branches": BRANCH_NAMES, "ores": ORE_NAMES, "local": WIRE_RADIUS, "exchange": EXCHANGE_RADIUS, "dark": DARK, "w": MAP_W, "h": MAP_H,
+               "branches": BRANCH_NAMES, "ores": ORE_NAMES, "local": WIRE_RADIUS, "dark": DARK, "w": MAP_W, "h": MAP_H,
                "tile": TILE, "line_speed": LINE_SPEED, "siphon": SIPHON_KW})
     }
 
