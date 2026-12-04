@@ -5,6 +5,7 @@ import {
 import type { Game } from '../dvl/game';
 import type { Snap, UiState } from '../dvl/types';
 import { BCOL, ICOL } from '../dvl/tables';
+import { texUrl } from '../dvl/textures';
 
 const CATS = [
   { n: 'Бурение', ic: Hammer }, { n: 'Заводы', ic: Factory }, { n: 'Энергия', ic: Zap },
@@ -56,7 +57,11 @@ export default function Bottom({ s, ui, g }: { s: Snap; ui: UiState; g: () => Ga
               return (
                 <button key={b.id} onClick={() => g()?.selectBuild(b.id)} title={`${b.name} [${b.key}] — ${b.desc}`}
                   className={`flex min-h-[54px] w-[66px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1 transition active:scale-95 sm:w-[64px] ${on ? 'border-amber-400 bg-amber-500/25' : locked ? 'border-white/10 bg-white/5 opacity-40' : afford ? 'border-white/10 bg-white/5 hover:border-amber-500/40 hover:bg-white/10' : 'border-white/10 bg-white/5 opacity-60'}`}>
-                  <span className="flex h-4 w-4 items-center justify-center rounded-sm text-[9px] font-black text-black" style={{ background: BCOL[b.id] }}>{b.key || '·'}</span>
+                  {texUrl(b.id) ? (
+                    <img src={texUrl(b.id)} className="h-5 w-5 object-cover rounded-sm border border-white/20 drop-shadow" alt={b.name} />
+                  ) : (
+                    <span className="flex h-4 w-4 items-center justify-center rounded-sm text-[9px] font-black text-black" style={{ background: BCOL[b.id] }}>{b.key || '·'}</span>
+                  )}
                   <span className="w-full truncate text-center text-[9px] font-semibold leading-tight">{b.name.split(' ')[0]}</span>
                   <span className="flex gap-1 font-mono text-[9px] font-bold leading-none">{locked ? <span className="text-zinc-400">🔒 ур.{b.tech[1]}</span> : b.cost.map((c: number[]) => <span key={c[0]} style={{ color: afford ? ICOL[c[0]] : '#f87171' }}>{c[1]}</span>)}</span>
                 </button>

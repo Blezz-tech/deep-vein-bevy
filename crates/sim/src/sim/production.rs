@@ -90,6 +90,18 @@ impl Sim {
                 }
                 self.turret_step(b, dt);
             }
+            B::Router => {
+                // Маршрутизатор: забирает ресурсы из входного буфера и равномерно
+                // выставляет их в выходной буфер, откуда конвейеры забирают их
+                // к подключённым потребителям.
+                for it in 0..ITEM_COUNT {
+                    let have = b.inb[it];
+                    if have == 0 { continue; }
+                    let mv = have.min(2);
+                    b.inb[it] -= mv;
+                    if b.outb[it] < 12 { b.outb[it] += mv; }
+                }
+            }
             _ => {}
         }
         let _ = d;
@@ -112,6 +124,7 @@ impl Sim {
             }
             B::Assembly => { for u in [U::Buggy, U::Tank, U::Walker, U::Mole] { for (it, _) in udef(u).cost { if !v.contains(it) { v.push(*it); } } } }
             B::Core => { for (it, _) in udef(U::Droid).cost { v.push(*it); } }
+            B::Router => { v = ITEMS.to_vec(); }
             _ => { let tech = self.tech_of(b.team); for r in recipes(b.kind) { if tech_ok(&tech, r.tech) { for (it, _) in r.inp { if !v.contains(it) { v.push(*it); } } } } }
         }
         v
@@ -120,7 +133,7 @@ impl Sim {
 
     #[allow(dead_code)]
     pub(crate) fn accepts(&self, b: &Building, it: Item) -> bool {
-        match b.kind { B::Core | B::Storage => true, _ => self.wants(b).contains(&it) }
+        match b.kind { B::Core | B::Storage | B::Router => true, _ => self.wants(b).contains(&it) }
     }
 
     pub(crate) fn turret_step(&mut self, b: &mut Building, dt: f32) {
